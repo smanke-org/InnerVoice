@@ -20,8 +20,9 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
             window.toolbarStyle = .preference
             window.isReleasedWhenClosed = false
             window.delegate = self
-            window.center()
             self.window = window
+            tabs.refit()
+            window.center()
         }
         if let tab, let tabs = window?.contentViewController as? SettingsTabs { tabs.select(tab) }
         NSApp.activate(ignoringOtherApps: true)
@@ -89,7 +90,6 @@ final class SettingsTabs: NSTabViewController {
         addTabViewItem(item)
         tabsByItem[item] = tab
         naturalHeight[item] = { NSHostingView(rootView: measured).fittingSize.height }
-        fit(item)
     }
 
     /// Sizes a pane before it's shown (measured each time, as panes change): its own height,
@@ -105,7 +105,9 @@ final class SettingsTabs: NSTabViewController {
             size = NSSize(width: max(chosen.width, Self.minimumSize.width),
                           height: min(max(chosen.height, Self.minimumSize.height), available))
         }
-        item.viewController?.preferredContentSize = size
+        // Never preferredContentSize: AppKit turns it into constraints on the pane (priority
+        // 501) that outrank a resize, so the window couldn't be dragged. `refit` sizes the
+        // window instead.
         return size
     }
 
@@ -123,7 +125,6 @@ final class SettingsTabs: NSTabViewController {
     }
 
     override func tabView(_ tabView: NSTabView, willSelect tabViewItem: NSTabViewItem?) {
-        if let tabViewItem { fit(tabViewItem) }
         super.tabView(tabView, willSelect: tabViewItem)
     }
 
@@ -134,6 +135,7 @@ final class SettingsTabs: NSTabViewController {
 
     override func tabView(_ tabView: NSTabView, didSelect tabViewItem: NSTabViewItem?) {
         super.tabView(tabView, didSelect: tabViewItem)
+        refit()
         selectionChanged()
     }
 
