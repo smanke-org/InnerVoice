@@ -1796,6 +1796,7 @@ enum SelfTest {
         await gemini(doc, undo: undo)
         await speechify(doc, undo: undo)
         await settingsWindowResizes()
+        auditionNotes()
         await voiceStudio(doc, undo: undo)
         await voiceStudioLive(doc, undo: undo)
         await localClones(doc, undo: undo)

@@ -32,6 +32,7 @@ Calm, clear, encouraging. Talk to the narrator as "you". Say "click".
 | Engine | Where voices come from: Apple Voices, Pocket TTS, Qwen3-TTS, Chatterbox or Orpheus on the Mac, or ElevenLabs or Gemini TTS (Cloud) | provider, backend |
 | Voice pack | The downloaded models for Pocket TTS, Qwen3-TTS, Chatterbox or Orpheus, in Settings › Voices | model files, weights |
 | Ready-made voice | One of Qwen3-TTS's sixteen described voices (Audiobook Narrator, Warm Storyteller, …), for characters the book says little about | preset |
+| Audition Notes | The narrator's own notes on a voice (any engine), written on the Voices page, shown wherever that voice is listed; app settings, synced, not in the book | voice comments, voice notes (that's the character's) |
 | Describe a Voice | Voices page, Qwen3-TTS: a voice made on the Mac from a description; the character's Voice Notes are added when it speaks | design prompt |
 | Stock voice | One of Pocket TTS's nine named voices (Alba, Tara, Leah, Jess, Mia, Zoe, Leo, Dan, Zac), each cloned from a short clip that comes with the app | preset |
 | Voice description | The words ElevenLabs designs a character's voice from (Design a Voice from Voice Notes); the voices on the Mac can't take one | prompt, voice prompt |

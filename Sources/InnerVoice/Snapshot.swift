@@ -319,6 +319,10 @@ enum Snapshot {
                 ReadingStyle.store.removeObject(forKey: "review.context")
                 await shot("review-tones", settle: 1.0) { workspace.reviewFilter = "tones"; workspace.page = .review }
                 document.castVoicesAgain(undoManager: nil)
+                // Audition Notes on two voices, so the shot shows how they look (memory only in snapshots).
+                for (v, text) in zip(VoiceCatalog.voices(for: document.project.engineInUse).prefix(3).dropFirst(), ["Warm and unhurried. Lovely for the older characters; slow it to 0.9×.", "Too bright for a villain."]) {
+                    AuditionNotes.shared.set(text, engine: v.engine, voiceID: v.voiceID)
+                }
                 if let main = document.project.characters.max(by: { (document.index.stats[$0.id]?.lines ?? 0) < (document.index.stats[$1.id]?.lines ?? 0) }) {
                     await shot("voices", settle: 1.2) { workspace.voiceTarget = .character(main.id); workspace.page = .voices }
                 }

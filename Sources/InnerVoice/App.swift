@@ -122,6 +122,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         SystemHooks.busyReason = { TaggingController.busyReason }
         ExportSpeed.registerSync()
         ComputerPronunciations.registerSync()
+        AuditionNotes.registerSync()
         _ = ComputerPronunciations.shared
         SystemHooks.didFinishLaunching()
         if AgentSocket.shouldListen {

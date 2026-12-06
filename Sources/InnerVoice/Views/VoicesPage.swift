@@ -666,6 +666,8 @@ struct VoiceChooser: View {
     @State private var designDraft = ""
     @State private var filter: VoiceGender?
     @State private var voiceQuery = ""
+    /// The voice whose Audition Notes popover is open ("<engine>|<voiceID>").
+    @State private var editingNote: String?
     @State private var cloudDesigning = false
     @State private var loadingCloudVoices = false
     @State private var cloudVoicesError: String?
@@ -849,7 +851,7 @@ struct VoiceChooser: View {
 
     @ViewBuilder
     private var allVoices: some View {
-        let voices = VoiceCatalog.voices(for: engine).filter { (filter == nil || $0.gender == filter) && $0.matches(voiceQuery) }
+        let voices = VoiceCatalog.voices(for: engine).filter { (filter == nil || $0.gender == filter) && ($0.matches(voiceQuery) || noteMatches($0)) }
         VStack(alignment: .leading, spacing: Space.sm) {
             HStack {
                 Text(engine == .mixed ? "All Voices" : "All \(engine.title)").font(.headline)
@@ -896,6 +898,8 @@ struct VoiceChooser: View {
         let choice = v.choice
         let isCurrent = voice?.choice.voiceID == v.voiceID && voice?.choice.engine == v.engine
         let users = usedBy(v.voiceID)
+        let note = AuditionNotes.shared.note(engine: v.engine, voiceID: v.voiceID)
+        let noteID = AuditionNotes.id(engine: v.engine, voiceID: v.voiceID)
         return HStack(spacing: Space.md) {
             Button { audition(choice) } label: {
                 Image(systemName: "play.circle").font(.title3)
@@ -911,8 +915,25 @@ struct VoiceChooser: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
+                if !note.isEmpty {
+                    Label(note, systemImage: "note.text")
+                        .font(.caption)
+                        .foregroundStyle(.primary.opacity(0.8))
+                        .lineLimit(3)
+                        .help(note)
+                }
             }
             Spacer()
+            Button { editingNote = noteID } label: {
+                Image(systemName: note.isEmpty ? "square.and.pencil" : "note.text")
+                    .foregroundStyle(note.isEmpty ? Color.secondary : Color.accentColor)
+            }
+            .buttonStyle(.plain)
+            .help(note.isEmpty ? "Add Audition Notes about \(v.name)" : "Edit your Audition Notes about \(v.name)")
+            .accessibilityLabel("Audition Notes")
+            .popover(isPresented: Binding(get: { editingNote == noteID }, set: { if !$0 { editingNote = nil } }), arrowEdge: .trailing) {
+                AuditionNotesEditor(name: v.name, engine: v.engine, voiceID: v.voiceID)
+            }
             if isCurrent {
                 Image(systemName: "checkmark").foregroundStyle(Color.accentColor)
             } else {
@@ -924,6 +945,11 @@ struct VoiceChooser: View {
         .padding(.horizontal, Space.sm)
         .padding(.vertical, Space.xs)
         .background(isCurrent ? Color.accentColor.opacity(0.1) : .clear, in: RoundedRectangle(cornerRadius: 6))
+    }
+
+    private func noteMatches(_ v: VoiceInfo) -> Bool {
+        let q = voiceQuery.trimmingCharacters(in: .whitespaces)
+        return !q.isEmpty && AuditionNotes.shared.note(engine: v.engine, voiceID: v.voiceID).localizedCaseInsensitiveContains(q)
     }
 
     private func describe(_ v: VoiceInfo) -> String {
@@ -1244,5 +1270,34 @@ struct CloudNotice: View {
                 .controlSize(.small)
             }
         }
+    }
+}
+
+/// Audition Notes for one voice: the narrator's own words, kept for every book and synced
+/// with their other Macs. Saved as they type.
+struct AuditionNotesEditor: View {
+    let name: String
+    let engine: VoiceEngine
+    let voiceID: String
+    @State private var text = ""
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Space.sm) {
+            Text("Audition Notes: \(name)").font(.headline)
+            Text("Your notes on this voice, shown wherever it’s listed, in every book and on your other Macs.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            TextEditor(text: $text)
+                .font(.body)
+                .frame(width: 320, height: 120)
+                .scrollContentBackground(.hidden)
+                .padding(4)
+                .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 6))
+                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color(nsColor: .separatorColor)))
+        }
+        .padding(Space.md)
+        .onAppear { text = AuditionNotes.shared.note(engine: engine, voiceID: voiceID) }
+        .onChange(of: text) { _, new in AuditionNotes.shared.set(new, engine: engine, voiceID: voiceID) }
     }
 }

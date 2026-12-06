@@ -36,7 +36,7 @@ final class ComputerPronunciations {
     /// nothing to adopt).
     static func registerSync() {
         SettingsSync.register([key: ""])
-        SystemHooks.onSettingsSynced = { Task { @MainActor in ComputerPronunciations.shared.reload() } }
+        SystemHooks.onSettingsSynced = { Task { @MainActor in ComputerPronunciations.shared.reload(); AuditionNotes.shared.reload() } }
     }
 
     /// Another Mac's list arrived through settings sync.
