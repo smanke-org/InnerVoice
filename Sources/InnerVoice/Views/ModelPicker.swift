@@ -226,7 +226,7 @@ struct ModelSheet: View {
 
     private var jobName: String? {
         switch job {
-        case .tagSpeakers: "Tag Speakers"
+        case .tagSpeakers, .tagSpeakersAgain: "Tag Speakers"
         case .summaries: "Build Summaries"
         case .choose: nil
         }

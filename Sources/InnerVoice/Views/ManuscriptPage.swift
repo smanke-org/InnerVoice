@@ -215,6 +215,17 @@ enum TagCommand {
         document.tagging.tagSpeakers(undoManager: undoManager)
     }
 
+    /// The AI decides every line it tagged again (the narrator's lines and clear "said Tom"s
+    /// stay): after the book leaves Narrator + Two Voices, where it only asked about gender.
+    static func runAgain(document: InnerVoiceDocument, workspace: Workspace, undoManager: UndoManager?) {
+        guard ModelManager.shared.isReady else {
+            workspace.modelSheetJob = .tagSpeakersAgain
+            workspace.showModelSheet = true
+            return
+        }
+        document.tagging.retag(chapters: Array(document.project.chapters.indices), undoManager: undoManager)
+    }
+
     /// The model sheet's answer: start the job that opened it (Cancel starts nothing).
     static func modelChosen(_ ready: Bool, document: InnerVoiceDocument, workspace: Workspace, undoManager: UndoManager?) {
         guard ready else {
@@ -223,6 +234,7 @@ enum TagCommand {
         }
         switch workspace.modelSheetJob {
         case .tagSpeakers: run(document: document, workspace: workspace, undoManager: undoManager)
+        case .tagSpeakersAgain: runAgain(document: document, workspace: workspace, undoManager: undoManager)
         case .summaries(let only): summaries(document: document, workspace: workspace, undoManager: undoManager, only: only, modelChosen: true)
         case .choose: break
         }

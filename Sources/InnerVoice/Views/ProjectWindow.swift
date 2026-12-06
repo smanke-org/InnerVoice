@@ -61,6 +61,12 @@ struct ProjectWindow: View {
         .sheet(isPresented: $workspace.showProjectSettings) {
             ProjectSettingsSheet(document: document, isPresented: $workspace.showProjectSettings)
         }
+        .alert("Tag Speakers Again?", isPresented: $workspace.askTagAgainForCharacters) {
+            Button("Tag Speakers Again") { TagCommand.runAgain(document: document, workspace: workspace, undoManager: undoManager) }
+            Button("Not Now", role: .cancel) {}
+        } message: {
+            Text(TagAgainText.message(style: document.project.settings.castingStyle, purpose: document.project.settings.purpose, lines: aiTaggedLines))
+        }
         .alert("Analyze the Whole Cast Again?", isPresented: $workspace.askAnalyzeCastAgain) {
             Button("Analyze Again") {
                 TagCommand.summaries(document: document, workspace: workspace, undoManager: undoManager, confirmed: true, modelChosen: true)
@@ -110,6 +116,13 @@ struct ProjectWindow: View {
             Text("“\(document.project.title)” mixed voices from several engines. InnerVoice now speaks each book with one engine, so previews, table reads and exports all sound alike. The voices you picked on the engine you choose come with it; the others stay in the book. Until you choose, it uses \(EngineSwitches.shared.inUse(document.project).title).")
         }
         .onChange(of: document.project.isEmpty) { askProjectTypeIfNeeded() }
+        .onChange(of: document.project.settings.castingStyle) { old, _ in
+            // Leaving Narrator + Two Voices for a style where who speaks decides the voice.
+            let s = document.project.settings
+            if old == .shared, s.tagsForCharacters, s.taggedForGender == true, aiTaggedLines > 0, !SystemHooks.isTestRun {
+                workspace.askTagAgainForCharacters = true
+            }
+        }
         .onChange(of: document.project.settings.purpose) {
             if !workspace.page.isShown(in: document.project) { workspace.page = .manuscript }
         }
@@ -140,6 +153,9 @@ struct ProjectWindow: View {
     }
 
     /// The project whose window is in front, for actions from ToolHUD's menu.
+    /// Lines the AI tagged (not the narrator's, not a clear "said Tom").
+    private var aiTaggedLines: Int { document.project.lines.lazy.filter { $0.source == .ai }.count }
+
     private var isFrontProject: Bool {
         guard let doc = NSDocumentController.shared.currentDocument ?? NSDocumentController.shared.documents.first else { return false }
         return doc.fileURL == fileURL || NSDocumentController.shared.documents.count == 1

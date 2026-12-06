@@ -462,6 +462,15 @@ public struct ProjectSettings: Codable, Hashable, Sendable {
     /// How voices are shared (docs/CASTING-STYLE.md). nil: not chosen yet; the book plays as
     /// it always has (every character in their own voice) until the narrator picks.
     public var castingStyle: CastingStyle?
+    /// Tag Speakers ran while only each line's gender mattered (Narrator + Two Voices): the AI
+    /// was told so, and its confidence is in the speaker's gender, not who exactly. Switching to
+    /// a style that gives characters their own voices offers to tag again. nil: no.
+    public var taggedForGender: Bool?
+    /// Narrator + Two Voices reads every man in one voice and every woman in another, so Tag
+    /// Speakers only needs each line's gender right (`taggedForGender`).
+    public var tagsForGender: Bool { castingStyle == .shared }
+    /// Styles where who exactly speaks a line decides its voice.
+    public var tagsForCharacters: Bool { castingStyle == nil || castingStyle == .fullCast || castingStyle == .firstPerson }
     /// Narrator + Two Voices: whose voice reads the narration. nil: the narrator's own.
     /// Men or Women makes a two-person book.
     public var narrationRole: VoiceRole?

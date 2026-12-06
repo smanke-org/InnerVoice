@@ -150,11 +150,13 @@ public enum AttributionPrompt {
         }
         result += ns.substring(from: cursor)
 
-        var user = "Characters so far: " + castList(project) + "\n"
+        let genders = project.settings.tagsForGender ? CastingStyleRules.genders(project, index: index) : [:]
+        var user = "Characters so far: " + castList(project, genders: genders) + "\n"
         if let pov = project.character(project.settings.povCharacterID) {
             user += "The book is told in the first person by \(pov.name): “I” is \(pov.name).\n"
         }
         if !hintLines.isEmpty { user += "Hints: " + hintLines.joined(separator: "; ") + "\n" }
+        if project.settings.tagsForGender { user += genderFocus }
         user += "\nPassage from “\(chapter.title)”:\n\n" + result.trimmingCharacters(in: .whitespacesAndNewlines) + "\n\n"
         user += """
         For each of \(order.joined(separator: ", ")): give the speaker's name exactly as in the character list, \
@@ -210,9 +212,22 @@ public enum AttributionPrompt {
 
     static func literal(_ s: String) -> String { "\"" + s + "\"" }
 
-    static func castList(_ project: Project) -> String {
+    /// Narrator + Two Voices: one voice for every man and one for every woman, so the line's
+    /// gender is what matters, and the confidence is about that.
+    static let genderFocus = """
+    This audiobook uses one voice for every man and one for every woman, so what matters most is whether \
+    a man or a woman says each line. Still name the most likely speaker, but give a confidence for the \
+    speaker's gender: high when it must be a man (or a woman) even if you can't tell which one.
+
+    """
+
+    static func castList(_ project: Project, genders: [UUID: CharacterGender] = [:]) -> String {
         let cast = project.characters.prefix(40).map { c -> String in
-            c.aliases.isEmpty ? c.name : "\(c.name) (also \(c.aliases.joined(separator: ", ")))"
+            var notes: [String] = []
+            if !c.aliases.isEmpty { notes.append("also " + c.aliases.joined(separator: ", ")) }
+            // Gender-focused tagging: the model needs each character's gender to judge it.
+            if let g = genders[c.id], g != .other { notes.append(g == .male ? "a man" : "a woman") }
+            return notes.isEmpty ? c.name : "\(c.name) (\(notes.joined(separator: "; ")))"
         }
         return cast.isEmpty ? "none yet" : cast.joined(separator: "; ")
     }

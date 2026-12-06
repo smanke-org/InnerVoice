@@ -293,6 +293,9 @@ final class Workspace {
     var seriesSource: Project?
     /// "Analyze the Whole Cast Again?" before a second Build Summaries for everyone.
     var askAnalyzeCastAgain = false
+    /// "Tag Speakers Again?" after leaving Narrator + Two Voices for a style where each
+    /// character can have their own voice.
+    var askTagAgainForCharacters = false
     /// Where to go when the running Tag Speakers finishes (the AI voices setup ends on Voices).
     var afterTagging: Page?
     /// The narrator or character chosen on the Voices page.
@@ -375,6 +378,8 @@ extension NSColor {
 /// Why the model sheet is up: its button names the job and starts it.
 enum ModelSheetJob: Equatable {
     case tagSpeakers
+    /// Tag Speakers again for the whole book (after leaving Narrator + Two Voices).
+    case tagSpeakersAgain
     /// Build Summaries for the whole cast (nil) or a few characters.
     case summaries(only: [UUID]?)
     /// Book › Choose Model…: picking is all.

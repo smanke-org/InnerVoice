@@ -116,6 +116,8 @@ final class TaggingController {
                     RuleAttribution.apply(to: &p)
                     ToneRules.apply(to: &p)
                     for l in p.lines where before[l.id] != l && changed[l.id] == nil { changed[l.id] = before[l.id] }
+                    // Narrator + Two Voices: the prompt asks mainly for each line's gender.
+                    if p.settings.tagsForGender { p.settings.taggedForGender = true }
                 }
                 let hints = self.hintsFromRules(document)
                 let total = max(1, targets.count)
@@ -273,6 +275,8 @@ final class TaggingController {
                 p.lines[i].confidence = 0
             }
             RuleAttribution.apply(to: &p)
+            // The whole book again, for who speaks each line: gender-only tags are gone.
+            if !p.settings.tagsForGender, Set(chapters) == Set(p.chapters.indices) { p.settings.taggedForGender = nil }
         }
         tagSpeakers(undoManager: undoManager, chapters: chapters)
     }

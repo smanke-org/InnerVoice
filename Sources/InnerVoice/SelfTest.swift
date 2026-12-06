@@ -1797,6 +1797,7 @@ enum SelfTest {
         await speechify(doc, undo: undo)
         await settingsWindowResizes()
         auditionNotes()
+        genderTagging()
         await voiceStudio(doc, undo: undo)
         await voiceStudioLive(doc, undo: undo)
         await localClones(doc, undo: undo)
