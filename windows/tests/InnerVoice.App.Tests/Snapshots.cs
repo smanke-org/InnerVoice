@@ -119,6 +119,28 @@ public class Snapshots
         Pump();
         voices.CaptureRenderedFrame()?.Save(Path.Combine(dir, "Settings-Voices.png"), (int?)null);
         voices.Close();
+        // VoiceStudio: on (in memory, nothing sent), its row and the Set Up window.
+        {
+            var studio = InnerVoice.App.Speech.VoiceStudioVoices.Shared;
+            studio.ResetForTests();
+            studio.SetEnabled(true);
+            var wasWindows = VoiceStudioTTS.WindowsBuild;
+            VoiceStudioTTS.WindowsBuild = true;
+            Pump();
+            var on = InnerVoice.App.Windows.SettingsWindow.Show(null, "Voices");
+            on.Height = 2800;
+            Pump();
+            on.CaptureRenderedFrame()?.Save(Path.Combine(dir, "Settings-Voices-VoiceStudio.png"), (int?)null);
+            on.Close();
+            var setup = InnerVoice.App.Windows.SettingsWindow.VoiceStudioSetupDialog();
+            setup.Show();
+            Pump();
+            setup.CaptureRenderedFrame()?.Save(Path.Combine(dir, "Settings-VoiceStudio-SetUp.png"), (int?)null);
+            setup.Close();
+            VoiceStudioTTS.WindowsBuild = wasWindows;
+            studio.ResetForTests();
+            Pump();
+        }
         // A revised draft: one paragraph edited, one added.
         {
             var doc = ProjectDocument.Unsaved(TestApp.Sample());

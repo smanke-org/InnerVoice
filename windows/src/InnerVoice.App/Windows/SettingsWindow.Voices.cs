@@ -71,7 +71,7 @@ public sealed partial class SettingsWindow
             if (!choices.Contains(current)) choices.Add(current);
             var box = new ComboBox
             {
-                ItemsSource = choices.Select(e => e.Title() + (e.IsCloud() ? " (Cloud)" : "")).ToList(),
+                ItemsSource = choices.Select(e => e.Title() + (e.IsCloud() ? " (Cloud)" : e == VoiceEngine.VoiceStudio ? " (Beta)" : "")).ToList(),
                 SelectedIndex = choices.IndexOf(current), MinWidth = 300,
             };
             box.SelectionChanged += async (_, _) =>
@@ -326,12 +326,14 @@ public sealed partial class SettingsWindow
         // Pocket TTS, Qwen3-TTS, Chatterbox and Orpheus: downloaded voice models that run on this PC.
         foreach (var pack in VoicePacks.Packs) col.Children.Add(LocalModelCard(pack));
         col.Children.Add(HardwareCard());
+        // VoiceStudio: a separate app on this PC, behind one switch (off by default).
+        col.Children.Add(VoiceStudioRow());
 
         col.Children.Add(ElevenLabsRow());
         col.Children.Add(GeminiRow());
         col.Children.Add(SpeechifyRow());
         if (CatalogsCard() is { } catalogsCard) col.Children.Add(catalogsCard);
-        col.Children.Add(Note("Windows Voices, Pocket TTS, Qwen3-TTS, Chatterbox and Orpheus run on this PC; downloading them is the only time they use the internet. ElevenLabs, Gemini TTS and Speechify are different: they make their voices in the cloud, so the text they speak is sent to ElevenLabs, Google or Speechify, and each book asks first, for each company. Each book speaks with one engine: its previews, table reads and exports all use it."));
+        col.Children.Add(Note("Windows Voices, Pocket TTS, Qwen3-TTS, Chatterbox, Orpheus and VoiceStudio run on this PC; downloading them is the only time they use the internet. ElevenLabs, Gemini TTS and Speechify are different: they make their voices in the cloud, so the text they speak is sent to ElevenLabs, Google or Speechify, and each book asks first, for each company. Each book speaks with one engine: its previews, table reads and exports all use it."));
         return col;
     }
 

@@ -81,6 +81,13 @@ public sealed class AppSettings
     /// Speechify's voice list as last fetched (each page of GET /v1/voices, as sent), so the
     /// Voices page shows it without asking.
     public List<string>? SpeechifyVoicePages { get; set; }
+    /// VoiceStudio's one switch (the Mac's `voicestudio.enabled`): off by default. While off,
+    /// nothing is sent to VoiceStudio.
+    public bool VoiceStudioEnabled { get; set; }
+    /// The allowed models VoiceStudio had ready when last checked (repos).
+    public List<string>? VoiceStudioReadyModels { get; set; }
+    /// Each VoiceStudio model's speed on this PC (times real time), measured from real lines.
+    public Dictionary<string, double>? VoiceStudioSpeeds { get; set; }
     /// Export Audio's last choices.
     public string? ExportAudioFormat { get; set; }
     public bool ExportAudioSeparateVoices { get; set; }

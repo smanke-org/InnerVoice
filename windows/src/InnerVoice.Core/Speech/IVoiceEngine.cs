@@ -11,6 +11,7 @@
 //   qwen        Qwen3-TTS through ONNX Runtime (Speech/Neural)
 //   chatterbox  Chatterbox through ONNX Runtime (Speech/Neural)
 //   orpheus     Orpheus through ONNX Runtime (Speech/Neural)
+//   voicestudio the separate VoiceStudio app's server on this PC (App/Speech/VoiceStudioVoices.cs)
 //
 // The renderer (SpeechRenderer) owns caching, shading the engine can't do itself, and the
 // one audio format; an engine only turns one SpeechRequest into 24 kHz mono samples.
@@ -78,7 +79,9 @@ public sealed class SpeechException(string message, Exception? inner = null) : E
     /// How long the engine asked to wait before trying again (Gemini TTS's RetryInfo), if it said.
     public TimeSpan? RetryAfter { get; init; }
 
-    public static SpeechException EngineUnavailable(VoiceEngine e) => new(e.IsCloud()
+    public static SpeechException EngineUnavailable(VoiceEngine e) => new(e == VoiceEngine.VoiceStudio
+        ? "VoiceStudio voices are turned off or not set up. Set them up in Settings › Voices, or choose another engine on the Voices page."
+        : e.IsCloud()
         ? $"{e.Title()} isn’t set up. Set it up in Settings › Voices, or choose another engine on the Voices page."
         : e == VoiceEngine.Apple
             ? "Windows Voices aren’t available on this computer. Choose another engine on the Voices page."

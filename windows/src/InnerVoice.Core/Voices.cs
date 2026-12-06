@@ -51,6 +51,10 @@ public enum VoiceEngine
     /// Speechify's API, in the cloud: sends text to Speechify. Off until the narrator sets it
     /// up, and each book must allow it (`ProjectSettings.SpeechifyVoicesAllowed`).
     Speechify,
+    /// VoiceStudio, a separate app on this PC (AGPL-3.0, installed by the narrator): only its
+    /// models whose licenses allow selling the audio (`VoiceStudioTTS.Allowed`). Behind one
+    /// switch in Settings, off by default. Text goes to its server on this PC only.
+    VoiceStudio,
     /// Not an engine itself: each character can have a voice from any engine that's on. A
     /// voice's own `VoiceChoice.Engine` is always a real one.
     Mixed,
@@ -128,7 +132,7 @@ public static class Tones
 public static class VoiceEngines
 {
     /// The engines that make sound (everything but Mixed).
-    public static readonly VoiceEngine[] Engines = [VoiceEngine.Apple, VoiceEngine.Pocket, VoiceEngine.Qwen, VoiceEngine.Chatterbox, VoiceEngine.Orpheus, VoiceEngine.Elevenlabs, VoiceEngine.Gemini, VoiceEngine.Speechify];
+    public static readonly VoiceEngine[] Engines = [VoiceEngine.Apple, VoiceEngine.Pocket, VoiceEngine.Qwen, VoiceEngine.Chatterbox, VoiceEngine.Orpheus, VoiceEngine.VoiceStudio, VoiceEngine.Elevenlabs, VoiceEngine.Gemini, VoiceEngine.Speechify];
 
     /// The engine a raw value in a file means: a known one, anything else as Mixed (as the
     /// Mac's `VoiceEngine.init(from:)`).
@@ -136,7 +140,7 @@ public static class VoiceEngines
         Parse(raw) is { } e && raw == e.Raw() ? e : VoiceEngine.Mixed;
 
     /// The raw value stored in the file ("apple", "pocket", "qwen", "chatterbox", "orpheus",
-    /// "elevenlabs", "gemini", "speechify", "mixed").
+    /// "voicestudio", "elevenlabs", "gemini", "speechify", "mixed").
     public static string Raw(this VoiceEngine e) => e.ToString().ToLowerInvariant();
 
     public static VoiceEngine? Parse(string? raw) =>
@@ -144,6 +148,10 @@ public static class VoiceEngines
 
     /// Sends the book's text to a company's servers to make the audio.
     public static bool IsCloud(this VoiceEngine e) => e is VoiceEngine.Elevenlabs or VoiceEngine.Gemini or VoiceEngine.Speechify;
+
+    /// Offered only once the narrator sets it up: the cloud engines, and VoiceStudio (its one
+    /// switch, off by default, and a model ready in VoiceStudio). One that isn't falls back.
+    public static bool NeedsSetUp(this VoiceEngine e) => e.IsCloud() || e == VoiceEngine.VoiceStudio;
 
     /// The company a cloud engine sends text to ("ElevenLabs", "Google", "Speechify"); null on this PC.
     public static string? CloudCompany(this VoiceEngine e) => e switch
@@ -169,6 +177,7 @@ public static class VoiceEngines
         VoiceEngine.Gemini => "Gemini TTS",
         VoiceEngine.Chatterbox => "Chatterbox",
         VoiceEngine.Speechify => "Speechify",
+        VoiceEngine.VoiceStudio => "VoiceStudio",
         _ => "Mix Engines",
     };
 

@@ -201,13 +201,14 @@ public sealed class AudioExportWindow : Window
     /// back; no book text is sent.
     void EstimateCredits()
     {
-        if (!ElevenLabsEngine.Shared.IsSetUp && !GeminiVoices.Shared.IsSetUp && !SpeechifyVoices.Shared.IsSetUp)
+        if (!ElevenLabsEngine.Shared.IsSetUp && !GeminiVoices.Shared.IsSetUp && !SpeechifyVoices.Shared.IsSetUp && !VoiceStudioVoices.Shared.IsSetUp)
         {
             creditsRun?.Cancel();
             creditsKey = null;
             credits = null;
             geminiCharacters = 0;
             speechifyCharacters = 0;
+            studioCharacters = [];
             ShowCredits();
             return;
         }
@@ -235,17 +236,19 @@ public sealed class AudioExportWindow : Window
         {
             if (EstimateDelay > TimeSpan.Zero) await Task.Delay(EstimateDelay, ct);
             var renderer = SpeechRenderer.Shared;
-            var (needed, lines, gemini, speechify) = await Task.Run(() =>
+            var (needed, lines, gemini, speechify, studio) = await Task.Run(() =>
             {
                 var parts = makeParts();
                 var (n, l) = AudioExporter.CreditsNeeded(parts, resolver, renderer, ct);
                 var (g, _) = AudioExporter.CloudCharacters(parts, resolver, VoiceEngine.Gemini, renderer, ct);
                 var (sp, _) = AudioExporter.CloudCharacters(parts, resolver, VoiceEngine.Speechify, renderer, ct);
-                return (n, l, g, sp);
+                var vs = StudioCharactersNeeded(parts, resolver, renderer, ct);
+                return (n, l, g, sp, vs);
             }, ct);
             if (ct.IsCancellationRequested) return;
             geminiCharacters = gemini;
             speechifyCharacters = speechify;
+            studioCharacters = studio;
             // Credits per character depend on the model (Flash and Turbo cost half).
             needed = ElevenLabsEngine.Shared.CurrentModel.Credits(needed);
             credits = (needed, lines, creditsLeft);
@@ -300,6 +303,42 @@ public sealed class AudioExportWindow : Window
     long speechifyCharacters;
     public long SpeechifyCharacters => speechifyCharacters;
 
+    /// Characters of VoiceStudio lines not made yet, by model repo (for the making-time estimate).
+    Dictionary<string, long> studioCharacters = [];
+    public IReadOnlyDictionary<string, long> StudioCharacters => studioCharacters;
+
+    /// The characters of VoiceStudio lines this export still has to make, by model (repo).
+    /// Nothing is sent: it only counts.
+    public static Dictionary<string, long> StudioCharactersNeeded(IEnumerable<AudioPart> parts, VoiceResolver resolver, SpeechRenderer renderer, CancellationToken ct = default)
+    {
+        var out_ = new Dictionary<string, long>();
+        int n = 0;
+        foreach (var seg in parts.SelectMany(p => p.Segments))
+        {
+            if (++n % 500 == 0) ct.ThrowIfCancellationRequested();
+            if (resolver.RequestFor(seg) is not { } r || r.Choice.Engine != VoiceEngine.VoiceStudio) continue;
+            if (VoiceStudioTTS.ModelFor(r.Choice.VoiceID) is not { } m) continue;
+            int count = r.Text.Trim().Length;
+            if (count == 0 || renderer.IsCached(r)) continue;
+            out_[m.Repo] = out_.GetValueOrDefault(m.Repo) + count;
+        }
+        return out_;
+    }
+
+    /// How long VoiceStudio takes to make the lines not made yet, at this PC's measured speed
+    /// (the Mac's studioTimeNote); green when every model is fast. Null with nothing to make.
+    public static (string Text, bool Fast)? StudioTimeText(IReadOnlyDictionary<string, long> chars)
+    {
+        var studio = VoiceStudioVoices.Shared;
+        var models = VoiceStudioTTS.Allowed.Where(m => chars.GetValueOrDefault(m.Repo) > 0).ToList();
+        if (models.Count == 0) return null;
+        double seconds = models.Sum(m => VoiceStudioTTS.MakingSeconds(chars[m.Repo], studio.Speed(m)));
+        double audio = VoiceStudioTTS.AudioSeconds(chars.Values.Sum());
+        var speeds = string.Join("; ", models.Select(m => $"{m.Name}, {VoiceStudioTTS.SpeedLabel(studio.Speed(m)).ToLowerInvariant()}"));
+        bool fast = models.All(m => VoiceStudioTTS.IsFast(studio.Speed(m)));
+        return ((fast ? "⚡ " : "") + $"Making about {VoiceStudioTTS.DurationText(audio).Replace("about ", "")} of audio with VoiceStudio takes {VoiceStudioTTS.DurationText(seconds)} on this PC ({speeds}). Keep VoiceStudio open while it exports.", fast);
+    }
+
     /// The Speechify estimate's words (the Mac's): characters and dollars at the pay-as-you-go price.
     public static string SpeechifyCostText(long characters) =>
         $"About {characters:N0} Speechify characters for the lines not made yet: about {SpeechifyTTS.EstimatedDollars(characters).ToString("C2", System.Globalization.CultureInfo.GetCultureInfo("en-US"))} at Speechify’s pay-as-you-go price, less whatever your plan’s monthly allowance still covers.";
@@ -322,6 +361,8 @@ public sealed class AudioExportWindow : Window
             creditsPanel.Children.Add(Ui.Text(GeminiCostText(geminiCharacters, GeminiVoices.Shared.Model), 12, brush: Look.Brush(Look.SecondaryInk), wrap: TextWrapping.Wrap));
         if (speechifyCharacters > 0)
             creditsPanel.Children.Add(Ui.Text(SpeechifyCostText(speechifyCharacters), 12, brush: Look.Brush(Look.SecondaryInk), wrap: TextWrapping.Wrap));
+        if (StudioTimeText(studioCharacters) is { } studio)
+            creditsPanel.Children.Add(Ui.Text(studio.Text, 12, brush: Look.Brush(studio.Fast ? Look.Recorded : Look.SecondaryInk), wrap: TextWrapping.Wrap));
         creditsPanel.IsVisible = creditsPanel.Children.Count > 0;
     }
 

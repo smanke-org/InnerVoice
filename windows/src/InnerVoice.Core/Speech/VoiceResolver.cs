@@ -55,9 +55,10 @@ public sealed class EngineSwitches
     }
 
     /// Whether the engine can be chosen: this computer has it, and a cloud engine only once
-    /// it's set up (a key and the narrator's yes).
+    /// it's set up (a key and the narrator's yes). VoiceStudio too: only while its one switch
+    /// is on and a model is ready in it.
     public bool IsOn(VoiceEngine e) =>
-        e != VoiceEngine.Mixed && VoiceEngineRegistry.Get(e) is { } engine && (!e.IsCloud() || engine.IsReady);
+        e != VoiceEngine.Mixed && VoiceEngineRegistry.Get(e) is { } engine && (!e.NeedsSetUp() || engine.IsReady);
 
     public IReadOnlyList<VoiceEngine> Enabled => VoiceEngines.Engines.Where(IsOn).ToList();
 
@@ -72,15 +73,18 @@ public sealed class EngineSwitches
 
     /// The engine a book speaks with: its own. A book saved with Mix Engines uses the default
     /// until the narrator picks one (the window asks); a cloud engine that's no longer set up
-    /// falls back to the default (or Apple Voices). A cloud engine the book hasn't allowed
+    /// falls back to the default (or Apple Voices), and so does VoiceStudio while it's turned
+    /// off (the book keeps its choice for when it's back). A cloud engine the book hasn't allowed
     /// stays chosen: playing asks for permission first (`CloudGate`).
     public VoiceEngine InUse(Project project)
     {
         var chosen = project.Settings.Engine;
         var d = DefaultEngine;
-        var fallback = d.IsCloud() && !IsOn(d) ? VoiceEngine.Apple : d;
+        // A default that needs setting up (a cloud engine, or VoiceStudio once Set Up made it
+        // the default) and isn't set up now falls back to Apple Voices too.
+        var fallback = d.NeedsSetUp() && !IsOn(d) ? VoiceEngine.Apple : d;
         if (chosen == VoiceEngine.Mixed) return fallback;
-        return IsOn(chosen) ? chosen : fallback.IsCloud() ? VoiceEngine.Apple : fallback;
+        return IsOn(chosen) ? chosen : fallback.NeedsSetUp() ? VoiceEngine.Apple : fallback;
     }
 
     /// An engine's voices. Mixing includes a cloud engine only for a book that allows that company.

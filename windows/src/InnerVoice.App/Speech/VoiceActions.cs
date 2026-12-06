@@ -27,6 +27,7 @@ public static class VoiceSetup
         ElevenLabsEngine.Register();
         GeminiVoices.Register();
         SpeechifyVoices.Register();
+        VoiceStudioVoices.Register();
         // Pocket TTS, Qwen3-TTS, Chatterbox and Orpheus on ONNX Runtime (DirectML or the CPU). Test runs keep
         // their models, samples and clones in temporary folders, never the narrator's own.
         VoicePacks.Folder = AppPaths.IsTestRun ? Path.Combine(Path.GetTempPath(), "InnerVoice Voice Models (test)") : Path.Combine(AppPaths.Support, "Voice Models");

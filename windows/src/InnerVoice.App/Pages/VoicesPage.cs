@@ -30,6 +30,8 @@ public sealed partial class VoicesPage : Page
     public override PageKind Kind => PageKind.Voices;
 
     readonly ComboBox engineBox = new() { MinWidth = 190 };
+    /// VoiceStudio's speeds on this PC, beside the engine menu while the book speaks with it.
+    readonly ContentControl studioSpeeds = new() { VerticalAlignment = VerticalAlignment.Center };
     readonly StackPanel toolbar;
     readonly Button playButton;
     string voiceQuery = "";
@@ -58,7 +60,7 @@ public sealed partial class VoicesPage : Page
             tip: "Give characters the voices they had in an earlier book in the series. You match the characters first.");
         playButton = Ui.Button("Play", TogglePlay, tip: "Hear the voice of the one selected");
         var help = Ui.Button("?", () => Help.HelpWindow.Show(Help.HelpTopic.Voices), tip: "Help: Voices & Listening");
-        toolbar = Ui.Row(Look.Sm, engineBox, castAgain, series, playButton, help);
+        toolbar = Ui.Row(Look.Sm, engineBox, studioSpeeds, castAgain, series, playButton, help);
         find.Changed += BuildList;
         SpeechPlayer.Shared.Changed += UpdatePlayButton;
         VoiceHooks.EnginesUpdated += () => Refresh(false);
@@ -139,14 +141,17 @@ public sealed partial class VoicesPage : Page
         {
             var item = new ComboBoxItem
             {
-                Content = e.Title() + (e.IsCloud() ? " (Cloud)" : VoiceEngineRegistry.IsReady(e) || e == VoiceEngine.Mixed ? "" : " (Not Downloaded)"),
+                Content = e.Title() + (e.IsCloud() ? " (Cloud)" : e == VoiceEngine.VoiceStudio ? VoiceEngineRegistry.IsReady(e) ? " (Beta)" : " (Not Set Up)" : VoiceEngineRegistry.IsReady(e) || e == VoiceEngine.Mixed ? "" : " (Not Downloaded)"),
                 Tag = e,
             };
             // Qwen3-TTS and Chatterbox: where they come from, and that they stay on this PC.
+            // VoiceStudio: its models' speeds on this PC (Kokoro's is a selling point).
+            if (e == VoiceEngine.VoiceStudio) ToolTip.SetTip(item, VoiceStudioVoices.Shared.EngineSummary);
             if (e.HasChineseOrigin()) ToolTip.SetTip(item, InnerVoice.App.Windows.SettingsWindow.OriginTag(e) + ". " + InnerVoice.App.Windows.SettingsWindow.OriginDetail(e));
             return item;
         }).ToList();
         engineBox.SelectedIndex = choices.ToList().IndexOf(Engine);
+        studioSpeeds.Content = Engine == VoiceEngine.VoiceStudio ? InnerVoice.App.Windows.SettingsWindow.VoiceStudioSpeedBadges() : null;
         updating = false;
         BuildList();
         BuildDetail();
