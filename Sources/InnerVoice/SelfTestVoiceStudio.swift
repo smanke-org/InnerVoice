@@ -101,6 +101,12 @@ extension SelfTest {
               !EngineSwitches.shared.choices.contains(.voicestudio) && doc.project.engineInUse != .voicestudio
               && VoiceCatalog.voices(for: .voicestudio).isEmpty && FakeVoiceStudio.requests.count == before)
         check("the book keeps its VoiceStudio choice for when it's turned back on", doc.project.settings.engine == .voicestudio)
+        // Set Up makes VoiceStudio the default for new books; switched off, the book must still fall back.
+        let oldDefault = EngineSwitches.shared.defaultEngine
+        EngineSwitches.shared.setDefault(.voicestudio)
+        check("a book still falls back when VoiceStudio is the default and switched off",
+              doc.project.engineInUse == .apple, "\(doc.project.engineInUse)")
+        EngineSwitches.shared.setDefault(oldDefault)
         vs.setEnabled(true)
         check("turning it back on brings the book's VoiceStudio voices back", doc.project.engineInUse == .voicestudio)
         vs.setEnabled(false)

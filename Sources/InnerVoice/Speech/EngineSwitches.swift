@@ -66,7 +66,9 @@ final class EngineSwitches {
     /// hasn't allowed stays chosen: playing asks for permission first (`CloudGate`).
     func inUse(_ project: Project) -> VoiceEngine {
         let chosen = project.settings.engine
-        let fallback = defaultEngine.isCloud && !isOn(defaultEngine) ? .apple : defaultEngine
+        // A default that can't speak now (a cloud engine not set up, VoiceStudio switched off)
+        // falls back to Apple Voices too.
+        let fallback = isOn(defaultEngine) ? defaultEngine : .apple
         if chosen == .mixed { return fallback }
         return isOn(chosen) ? chosen : (fallback.isCloud ? .apple : fallback)
     }
