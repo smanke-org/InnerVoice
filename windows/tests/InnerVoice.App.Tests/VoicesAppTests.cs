@@ -1,3 +1,4 @@
+using Avalonia.LogicalTree;
 using Avalonia.Headless.XUnit;
 using Avalonia.Threading;
 using Avalonia.Headless;
@@ -107,6 +108,46 @@ public class VoicesAppTests
             w.Close();
         }
         finally { Restore(); }
+    }
+
+    [AvaloniaFact]
+    public void AuditionNotesShowUnderTheVoiceAndFindAVoiceFindsThem()
+    {
+        Setup();
+        AuditionNotes.Shared.ResetForTests();
+        try
+        {
+            AuditionNotes.Shared.Set("Crisp, a good headmistress", VoiceEngine.Apple, "f2");
+            var doc = AiBook();
+            var w = new ProjectWindow(doc) { Width = 1280, Height = 820 };
+            w.Show();
+            w.Workspace.Go(PageKind.Voices);
+            Pump();
+            var mara = doc.Project.Characters.First(c => c.Name.StartsWith("Mara"));
+            var page = (VoicesPage)w.FindPage(PageKind.Voices)!;
+            page.Show(new VoiceTarget.Character(mara.Id));
+            Pump();
+            List<string> Texts() => w.GetLogicalDescendants().OfType<Avalonia.Controls.TextBlock>().Select(t => t.Text ?? "").ToList();
+            Assert.Contains(Texts(), t => t.Contains("Crisp, a good headmistress"));
+            var pencils = w.GetLogicalDescendants().OfType<Avalonia.Controls.Button>()
+                .Select(b => Avalonia.Controls.ToolTip.GetTip(b) as string ?? "").ToList();
+            Assert.Contains("Edit your Audition Notes about Libby", pencils);
+            Assert.Contains("Add Audition Notes about Aria", pencils);
+            // Find a voice looks through the notes too.
+            var find = w.GetLogicalDescendants().OfType<Avalonia.Controls.TextBox>().First(t => (t.PlaceholderText ?? "").StartsWith("Find a voice"));
+            find.Text = "HEADMISTRESS";
+            Pump();
+            var column = (Avalonia.Controls.Panel)find.Parent!;
+            var list = column.Children[column.Children.IndexOf(find) + 1];
+            var rows = list.GetLogicalDescendants().OfType<Avalonia.Controls.TextBlock>().Select(t => t.Text ?? "").ToList();
+            Assert.Contains(rows, t => t.Contains("Libby"));
+            Assert.DoesNotContain(rows, t => t.Contains("Aria"));
+            find.Text = "no such words anywhere";
+            Pump();
+            Assert.Contains("No voice matches.", Texts());
+            w.Close();
+        }
+        finally { AuditionNotes.Shared.ResetForTests(); Restore(); }
     }
 
     [AvaloniaFact]

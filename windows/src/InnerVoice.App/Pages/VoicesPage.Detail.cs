@@ -212,7 +212,7 @@ public sealed partial class VoicesPage
         var all = new StackPanel { Spacing = 2 };
         // "Find a voice": name, accent or sound (the description). The list below it
         // refills as the narrator types; nothing else on the page is rebuilt.
-        var find = new TextBox { PlaceholderText = "Find a voice by name, accent or sound", Text = voiceQuery };
+        var find = new TextBox { PlaceholderText = "Find a voice by name, accent, sound or your notes", Text = voiceQuery };
         void Fill()
         {
             all.Children.Clear();
@@ -222,8 +222,9 @@ public sealed partial class VoicesPage
                 var same = new VoiceChoice(engine == VoiceEngine.Mixed ? VoiceEngine.Apple : engine, VoiceChoice.NarratorID);
                 all.Children.Add(ChoiceRow("Same as Narrator", "Uses the narrator’s voice", current?.Choice.IsNarrator == true, () => choose(same), null));
             }
-            // Clones first; then the rest, best first. The search covers every voice, not just the first 200.
-            var found = voices.Where(v => v.Matches(q)).OrderByDescending(v => v.Cloned).Take(200).ToList();
+            // Clones first; then the rest, best first. The search covers every voice, not just the
+            // first 200, and the narrator's Audition Notes on them too.
+            var found = voices.Where(v => v.Matches(q) || AuditionNotes.Shared.Matches(v, q)).OrderByDescending(v => v.Cloned).Take(200).ToList();
             foreach (var v in found) all.Children.Add(VoiceRow(v, c, current?.Choice, choose));
             if (q.Length > 0 && found.Count == 0) all.Children.Add(Ui.Caption("No voice matches.", TextWrapping.Wrap));
         }
@@ -249,17 +250,77 @@ public sealed partial class VoicesPage
         bool chosen = current is not null && current.Engine == v.Engine && current.VoiceID == v.VoiceID;
         var used = UsedBy(v.VoiceID, c?.Id);
         var caption = Describe(v) + (used.Count > 0 ? " · also " + string.Join(", ", used.Take(3)) : "");
-        return ChoiceRow(v.Name + (v.Cloned ? " (Cloned)" : ""), caption, chosen, () => choose(v.Choice), () => Audition.Play(v.Choice, c, Document));
+        var (noteLine, noteButton) = AuditionNoteParts(v);
+        return ChoiceRow(v.Name + (v.Cloned ? " (Cloned)" : ""), caption, chosen, () => choose(v.Choice), () => Audition.Play(v.Choice, c, Document),
+            noteLine, noteButton);
+    }
+
+    /// Audition Notes for a voice row (the Mac's voiceRow): the note under the description (up
+    /// to three lines), and a pencil before Use that opens the editor, which saves as the
+    /// narrator types. The pencil turns into a note in the accent color once there's a note.
+    public static (TextBlock Line, Button Button) AuditionNoteParts(VoiceInfo v)
+    {
+        var notes = AuditionNotes.Shared;
+        var line = Ui.Caption("", TextWrapping.Wrap);
+        line.MaxLines = 3;
+        line.TextTrimming = TextTrimming.CharacterEllipsis;
+        line.Foreground = Look.Brush(Look.Ink.WithAlpha(0.8));
+        var button = new Button { Padding = new Thickness(6, 2), VerticalAlignment = VerticalAlignment.Center, Background = Brushes.Transparent };
+        void Show()
+        {
+            var n = notes.Note(v.Engine, v.VoiceID);
+            line.Text = n.Length == 0 ? "" : "🗒 " + n;
+            line.IsVisible = n.Length > 0;
+            ToolTip.SetTip(line, n.Length == 0 ? null : n);
+            button.Content = n.Length == 0 ? "✎" : "🗒";
+            button.Foreground = Look.Brush(n.Length == 0 ? Look.SecondaryInk : Look.Accent);
+            ToolTip.SetTip(button, n.Length == 0 ? $"Add Audition Notes about {v.Name}" : $"Edit your Audition Notes about {v.Name}");
+        }
+        Avalonia.Automation.AutomationProperties.SetName(button, "Audition Notes");
+        var editor = new TextBox { AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, Width = 320, Height = 120 };
+        bool loading = false;
+        editor.TextChanged += (_, _) =>
+        {
+            if (loading) return;
+            notes.Set(editor.Text ?? "", v.Engine, v.VoiceID);
+            Show();
+        };
+        var flyout = new Flyout
+        {
+            Placement = PlacementMode.Right,
+            Content = new StackPanel
+            {
+                Spacing = Look.Sm, Width = 320,
+                Children =
+                {
+                    Ui.Headline($"Audition Notes: {v.Name}"),
+                    Ui.Caption("Your notes on this voice, shown wherever it’s listed, in every book on this PC.", TextWrapping.Wrap),
+                    editor,
+                },
+            },
+        };
+        flyout.Opening += (_, _) =>
+        {
+            loading = true;
+            editor.Text = notes.Note(v.Engine, v.VoiceID);
+            loading = false;
+        };
+        flyout.Opened += (_, _) => editor.Focus();
+        button.Flyout = flyout;
+        Show();
+        return (line, button);
     }
 
     List<string> UsedBy(string voiceID, Guid? except) => Document.Project.Characters
         .Where(x => x.Id != except && x.Voice(Engine)?.Choice.VoiceID == voiceID).Select(x => x.FirstName).ToList();
 
-    Control ChoiceRow(string name, string caption, bool chosen, Action use, Action? hear)
+    Control ChoiceRow(string name, string caption, bool chosen, Action use, Action? hear, Control? note = null, Control? noteButton = null)
     {
         var text = Ui.Column(1, Ui.Text((chosen ? "✓ " : "") + name, 13, chosen ? FontWeight.SemiBold : FontWeight.Normal), Ui.Caption(caption));
+        if (note is not null) text.Children.Add(note);
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Look.Xs, VerticalAlignment = VerticalAlignment.Center };
         if (hear is not null) buttons.Children.Add(Ui.Button("Play", hear, tip: $"Hear {name}"));
+        if (noteButton is not null) buttons.Children.Add(noteButton);
         var useButton = Ui.Button("Use", use);
         useButton.IsEnabled = !chosen;
         buttons.Children.Add(useButton);

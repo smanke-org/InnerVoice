@@ -81,6 +81,9 @@ public sealed class AppSettings
     /// Speechify's voice list as last fetched (each page of GET /v1/voices, as sent), so the
     /// Voices page shows it without asking.
     public List<string>? SpeechifyVoicePages { get; set; }
+    /// Audition Notes: the narrator's own notes on voices, "<engine>|<voiceID>" → note (the
+    /// Mac's voices.auditionNotes). Stay on this PC: Windows has no settings sync.
+    public Dictionary<string, string>? AuditionNotes { get; set; }
     /// VoiceStudio's one switch (the Mac's `voicestudio.enabled`): off by default. While off,
     /// nothing is sent to VoiceStudio.
     public bool VoiceStudioEnabled { get; set; }
