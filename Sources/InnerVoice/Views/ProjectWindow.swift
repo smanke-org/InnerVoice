@@ -431,6 +431,7 @@ struct SpeechStatusBar: View {
         case .elevenlabs?: "Sending the line to ElevenLabs…"
         case .gemini?: "Sending the line to Google…"
         case .speechify?: "Sending the line to Speechify…"
+        case .voicestudio?: "Sending the line to VoiceStudio on this Mac… The first line loads its model."
         default: "Making the audio…"
         }
     }

@@ -274,6 +274,8 @@ struct AudioExportSheet: View {
     @State private var geminiCharacters: Int?
     /// Characters of Speechify lines this export would send (Speechify bills by character).
     @State private var speechifyCharacters: Int?
+    /// Characters of VoiceStudio lines not made yet, by model (for a time estimate).
+    @State private var studioCharacters: [String: Int]?
 
     /// The engines this book's voices use, for the Export Speed pickers.
     private var speedEngines: [VoiceEngine] {
@@ -388,6 +390,9 @@ struct AudioExportSheet: View {
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
+            }
+            if let studioCharacters, !studioCharacters.isEmpty {
+                studioTimeNote(studioCharacters)
             }
             Form {
                 Picker("Export", selection: $scope) {
@@ -539,6 +544,21 @@ struct AudioExportSheet: View {
         .foregroundStyle(short ? Color(nsColor: .attention) : .secondary)
     }
 
+    /// How long VoiceStudio takes to make the lines not made yet, at this Mac's measured speed.
+    private func studioTimeNote(_ chars: [String: Int]) -> some View {
+        let studio = VoiceStudioVoices.shared
+        let models = VoiceStudioTTS.allowed.filter { (chars[$0.repo] ?? 0) > 0 }
+        let seconds = models.reduce(0.0) { $0 + VoiceStudioTTS.makingSeconds(characters: chars[$1.repo] ?? 0, speed: studio.speed(for: $1)) }
+        let audio = VoiceStudioTTS.audioSeconds(characters: chars.values.reduce(0, +))
+        let speeds = models.map { "\($0.name), \(VoiceStudioTTS.speedLabel(studio.speed(for: $0)).lowercased())" }.joined(separator: "; ")
+        let fast = models.allSatisfy { VoiceStudioTTS.isFast(studio.speed(for: $0)) }
+        return Label("Making about \(VoiceStudioTTS.durationText(audio).replacingOccurrences(of: "about ", with: "")) of audio with VoiceStudio takes \(VoiceStudioTTS.durationText(seconds)) on this Mac (\(speeds)). Keep VoiceStudio open while it exports.",
+                     systemImage: fast ? "bolt.fill" : "clock")
+            .font(.callout)
+            .foregroundStyle(fast ? Color.green : .secondary)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
     /// What the estimate depends on: the choices in the sheet.
     private var creditsKey: String {
         "\(scope)|\(characterID?.uuidString ?? "")|\(narration)|\(recaps)|\(picked)|\(document.tagRevision)"
@@ -548,8 +568,8 @@ struct AudioExportSheet: View {
     /// charges about a credit a character), then asks ElevenLabs what the plan has left.
     /// Only the plan's numbers come back; no book text is sent.
     private func estimateCredits() async {
-        guard ElevenLabs.shared.isSetUp || GeminiVoices.shared.isSetUp || SpeechifyVoices.shared.isSetUp else {
-            credits = nil; geminiCharacters = nil; speechifyCharacters = nil; return
+        guard ElevenLabs.shared.isSetUp || GeminiVoices.shared.isSetUp || SpeechifyVoices.shared.isSetUp || VoiceStudioVoices.shared.isSetUp else {
+            credits = nil; geminiCharacters = nil; speechifyCharacters = nil; studioCharacters = nil; return
         }
         // Settle first: a run of clicks makes one estimate, not one each.
         try? await Task.sleep(for: .milliseconds(250))
@@ -559,25 +579,31 @@ struct AudioExportSheet: View {
         let spec = spec
         let resolver = VoiceResolver(project: document.project, index: document.index)
         let folder = SpeechRenderer.shared.cacheFolder
-        let work = Task.detached(priority: .userInitiated) { () -> (needed: Int, lines: Int, gemini: Int, speechify: Int)? in
+        let work = Task.detached(priority: .userInitiated) { () -> (needed: Int, lines: Int, gemini: Int, speechify: Int, studio: [String: Int])? in
             var needed = 0, lines = 0, gemini = 0, speechify = 0
+            var studio: [String: Int] = [:]
             for (n, seg) in spec.parts(resolver: resolver).flatMap(\.segments).enumerated() {
                 if n % 200 == 0, Task.isCancelled { return nil }
-                guard let r = resolver.request(for: seg), r.choice.engine.isCloud, r.cloudAllowed,
+                guard let r = resolver.request(for: seg), r.choice.engine.isCloud && r.cloudAllowed || r.choice.engine == .voicestudio,
                       !FileManager.default.fileExists(atPath: folder.appending(path: r.cacheKey + ".caf").path) else { continue }
                 let count = r.text.trimmingCharacters(in: .whitespacesAndNewlines).count
+                if r.choice.engine == .voicestudio {
+                    if let m = VoiceStudioTTS.model(for: r.choice.voiceID) { studio[m.repo, default: 0] += count }
+                    continue
+                }
                 if r.choice.engine == .gemini { gemini += count; continue }
                 if r.choice.engine == .speechify { speechify += count; continue }
                 guard r.choice.engine == .elevenlabs else { continue }
                 needed += count
                 lines += 1
             }
-            return (needed, lines, gemini, speechify)
+            return (needed, lines, gemini, speechify, studio)
         }
-        guard let (needed, lines, gemini, speechify) = await withTaskCancellationHandler(operation: { await work.value }, onCancel: { work.cancel() }),
+        guard let (needed, lines, gemini, speechify, studio) = await withTaskCancellationHandler(operation: { await work.value }, onCancel: { work.cancel() }),
               !Task.isCancelled else { return }
         geminiCharacters = gemini
         speechifyCharacters = speechify
+        studioCharacters = studio
         guard ElevenLabs.shared.isSetUp, needed > 0 else { credits = nil; return }
         // Credits per character depend on the model (Flash and Turbo cost half).
         let cost = ElevenLabs.shared.model.credits(characters: needed)

@@ -223,13 +223,14 @@ struct VoicesSettings: View {
             VoicePackRow(pack: .qwen)
             VoicePackRow(pack: .chatterbox)
             VoicePackRow(pack: .orpheus)
+            VoiceStudioRow()
             ElevenLabsRow()
             GeminiRow()
             SpeechifyRow()
         } header: {
             Text("Engines")
         } footer: {
-            Text("Apple Voices, Pocket TTS, Qwen3-TTS, Chatterbox and Orpheus run on this Mac; downloading them is the only time they use the internet. ElevenLabs, Gemini TTS and Speechify are different: they make their voices in the cloud, so the text they speak is sent to ElevenLabs, Google or Speechify, and each book asks first, for each company. Each book speaks with one engine: its previews, table reads and exports all use it.")
+            Text("Apple Voices, Pocket TTS, Qwen3-TTS, Chatterbox, Orpheus and VoiceStudio run on this Mac; downloading them is the only time they use the internet. ElevenLabs, Gemini TTS and Speechify are different: they make their voices in the cloud, so the text they speak is sent to ElevenLabs, Google or Speechify, and each book asks first, for each company. Each book speaks with one engine: its previews, table reads and exports all use it.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }

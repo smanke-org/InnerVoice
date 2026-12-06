@@ -485,6 +485,46 @@ enum Snapshot {
                     SettingsWindow.shared.show(tab: .voices)
                     try? await Task.sleep(for: .seconds(0.9))
                     if let s = SettingsWindow.shared.window { capture(s, "\(dir)/settings-voices-elevenlabs-dark.png") }
+                    // VoiceStudio: off by default, then on with Kokoro set up (a fake server).
+                    do {
+                        let host = NSHostingController(rootView: Form { Section("Engines") { VoiceStudioRow() } }.formStyle(.grouped).frame(width: 620, height: 150))
+                        let w = NSWindow(contentViewController: host)
+                        w.styleMask = [.titled]
+                        w.makeKeyAndOrderFront(nil)
+                        try? await Task.sleep(for: .seconds(0.8))
+                        capture(w, "\(dir)/voicestudio-row-off.png")
+                        w.close()
+                    }
+                    let studio = VoiceStudioVoices.shared
+                    let studioConfig = URLSessionConfiguration.ephemeral
+                    studioConfig.protocolClasses = [FakeVoiceStudio.self]
+                    studio.session = URLSession(configuration: studioConfig)
+                    FakeVoiceStudio.reset()
+                    FakeVoiceStudio.installed = [VoiceStudioTTS.kokoro.repo]
+                    studio.setEnabled(true)
+                    await studio.refresh()
+                    try? await Task.sleep(for: .seconds(0.6))
+                    do {
+                        let host = NSHostingController(rootView: Form { Section("Engines") { VoiceStudioRow() } }.formStyle(.grouped).frame(width: 620, height: 150))
+                        let w = NSWindow(contentViewController: host)
+                        w.styleMask = [.titled]
+                        w.makeKeyAndOrderFront(nil)
+                        try? await Task.sleep(for: .seconds(0.8))
+                        capture(w, "\(dir)/voicestudio-row-on.png")
+                        w.close()
+                    }
+                    for mode in ["light", "dark"] {
+                        NSApp.appearance = NSAppearance(named: mode == "light" ? .aqua : .darkAqua)
+                        let host = NSHostingController(rootView: VoiceStudioSetupSheet(isPresented: .constant(true)))
+                        let w = NSWindow(contentViewController: host)
+                        w.styleMask = [.titled]
+                        w.makeKeyAndOrderFront(nil)
+                        try? await Task.sleep(for: .seconds(1.2))
+                        capture(w, "\(dir)/voicestudio-setup-\(mode).png")
+                        w.close()
+                    }
+                    studio.setEnabled(false)
+                    studio.session = .shared
                     SettingsWindow.shared.show(tab: .general)
                     SettingsWindow.shared.window?.close()
                     document.setVoiceEngine(.apple, undoManager: nil)

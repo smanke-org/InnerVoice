@@ -1795,6 +1795,8 @@ enum SelfTest {
         await elevenLabs(doc, undo: undo)
         await gemini(doc, undo: undo)
         await speechify(doc, undo: undo)
+        await voiceStudio(doc, undo: undo)
+        await voiceStudioLive(doc, undo: undo)
         await localClones(doc, undo: undo)
         redrawCost(doc)
         await links()

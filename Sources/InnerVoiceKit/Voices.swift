@@ -107,6 +107,10 @@ public enum VoiceEngine: String, Codable, CaseIterable, Identifiable, Sendable {
     /// Speechify's API, in the cloud: sends text to Speechify. Off until the narrator sets it
     /// up, and each book must allow it (`ProjectSettings.speechifyVoicesAllowed`).
     case speechify
+    /// VoiceStudio, a separate app on this Mac (AGPL-3.0, installed by the narrator): only
+    /// its models whose licenses allow selling the audio (`VoiceStudioTTS.allowed`). Behind
+    /// one switch in Settings, off by default. Text goes to its server on this Mac only.
+    case voicestudio
     /// Not an engine itself: each character can have a voice from any engine that's on.
     /// A voice's own `VoiceChoice.engine` is always a real one.
     case mixed
@@ -119,7 +123,7 @@ public enum VoiceEngine: String, Codable, CaseIterable, Identifiable, Sendable {
     }
 
     /// The engines that make sound (everything but `.mixed`).
-    public static let engines: [VoiceEngine] = [.apple, .pocket, .qwen, .chatterbox, .orpheus, .elevenlabs, .gemini, .speechify]
+    public static let engines: [VoiceEngine] = [.apple, .pocket, .qwen, .chatterbox, .orpheus, .voicestudio, .elevenlabs, .gemini, .speechify]
 
     /// Sends the book's text to a company's servers to make the audio.
     public var isCloud: Bool { self == .elevenlabs || self == .gemini || self == .speechify }
@@ -134,6 +138,7 @@ public enum VoiceEngine: String, Codable, CaseIterable, Identifiable, Sendable {
         case .gemini: "Gemini TTS"
         case .chatterbox: "Chatterbox"
         case .speechify: "Speechify"
+        case .voicestudio: "VoiceStudio"
         case .mixed: "Mix Engines"
         }
     }

@@ -43,6 +43,8 @@ final class EngineSwitches {
         case .elevenlabs: return ElevenLabs.shared.isSetUp
         case .gemini: return GeminiVoices.shared.isSetUp
         case .speechify: return SpeechifyVoices.shared.isSetUp
+        // The one switch for the whole VoiceStudio feature (Settings › Voices, off by default).
+        case .voicestudio: return VoiceStudioVoices.shared.isSetUp
         default: return true
         }
     }

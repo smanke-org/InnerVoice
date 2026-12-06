@@ -183,6 +183,7 @@ struct ProjectTypeSheet: View {
                         Text(e.title)
                         if let company = e.cloudCompany { CloudBadge(service: company) }
                         if e.hasChineseOrigin { LocalOriginBadge(engine: e) }
+                        if e == .voicestudio { VoiceStudioSpeedBadges() }
                     }
                     Text(engineDetail(e)).font(.caption).foregroundStyle(.secondary)
                 }
@@ -205,6 +206,7 @@ struct ProjectTypeSheet: View {
         case .elevenlabs: "Natural voices in the cloud, from your ElevenLabs account."
         case .gemini: "Thirty voices in the cloud from Google, directed in plain words for each tone. Your own Gemini API key."
         case .speechify: "Speechify’s voices in the cloud. Your own Speechify API key (the API has a free monthly allowance)."
+        case .voicestudio: VoiceStudioVoices.shared.engineSummary
         case .mixed: ""
         }
     }
