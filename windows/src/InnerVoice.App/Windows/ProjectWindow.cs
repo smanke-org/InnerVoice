@@ -83,6 +83,7 @@ public sealed partial class ProjectWindow : Window
         Background = Look.Brush(Look.Paper);
 
         shownPurpose = Document.Project.Settings.Purpose;
+        shownCastingStyle = Document.Project.Settings.CastingStyle;
         Workspace.PageChanged += ShowPage;
         Workspace.TagRequested += () => _ = TagSpeakers();
         Document.Changed += OnChanged;
@@ -110,6 +111,7 @@ public sealed partial class ProjectWindow : Window
     void UpdateTitle() => Title = $"{Document.DisplayName}{(Document.IsDirty && Document.FilePath is null ? " (not saved)" : "")} — InnerVoice";
 
     ProjectPurpose? shownPurpose;
+    CastingStyle? shownCastingStyle;
 
     void OnChanged(bool textChanged)
     {
@@ -117,6 +119,14 @@ public sealed partial class ProjectWindow : Window
         {
             shownPurpose = Document.Project.Settings.Purpose;
             ProjectTypeChanged();
+        }
+        if (Document.Project.Settings.CastingStyle != shownCastingStyle)
+        {
+            // Leaving Narrator + Two Voices for a style where who speaks decides the voice.
+            var old = shownCastingStyle;
+            shownCastingStyle = Document.Project.Settings.CastingStyle;
+            if (!AppPaths.IsTestRun && TagAgainText.ShouldAsk(old, Document.Project.Settings, TagAgainText.AiTaggedLines(Document.Project)))
+                Avalonia.Threading.Dispatcher.UIThread.Post(() => _ = AskTagAgain());
         }
         current?.Refresh(textChanged);
         foreach (var p in pages.Values.Where(p => p != current)) p.Tag = "stale";

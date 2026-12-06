@@ -270,6 +270,83 @@ public class ClaudeAppTests
         for (int i = 0; i < 5; i++) Dispatcher.UIThread.RunJobs();
     }
 
+    /// Gender-focused tagging (the Mac's SelfTestGenderTagging): Narrator + Two Voices tells the
+    /// AI the line's gender is what matters and sets the flag; leaving it for Full Cast asks to
+    /// tag again, and tagging the whole book again clears the flag.
+    [AvaloniaFact]
+    public async Task NarratorPlusTwoVoicesTagsForGenderAndFullCastAsksToTagAgain()
+    {
+        var text = TagAgainText.Message(CastingStyle.FullCast, ProjectPurpose.AiVoices, 42);
+        Assert.Contains("Narrator + Two Voices", text);
+        Assert.Contains("Full Cast", text);
+        Assert.Contains("42 lines", text);
+        Assert.Contains("man or a woman", text);
+        Assert.Contains("Undo", text);
+        Assert.Contains("the 1 line it tagged", TagAgainText.Message(CastingStyle.FullCast, ProjectPurpose.AiVoices, 1));
+        Assert.Contains("1,234 lines", TagAgainText.Message(null, ProjectPurpose.AiVoices, 1234));
+        Assert.StartsWith("While this book used Narrator + Two Voices,", text);
+        Assert.Contains("\n\nevery character in their own voice gives characters their own voices", TagAgainText.Message(null, null, 2));
+
+        var fake = new FakeAnthropic();
+        ClaudeAccount.TestHttp = new HttpClient(fake);
+        Environment.SetEnvironmentVariable("INNERVOICE_MODEL", Claude.SelectionPrefix + "claude-haiku-5-5");
+        var account = ClaudeAccount.Shared;
+        try
+        {
+            account.Save("sk-ant-test", consent: true);
+            CloudUsageStore.Shared.ReplaceForTesting([]);
+            var doc = ProjectDocument.Unsaved(TestApp.Sample().Also(p => p.LastTagged = null));
+            doc.SetCloudTextAllowed(true);
+            doc.UpdateSettings("Review Claude's Changes", s => s.ReviewCloudAI = false);
+            var w = new ProjectWindow(doc) { Width = 1280, Height = 820 };
+            w.Show();
+
+            // Full Cast (and no style at all) tags for who speaks: no gender paragraph, no flag.
+            await w.Runner.TagSpeakers();
+            Assert.NotEmpty(fake.Sent);
+            Assert.DoesNotContain(fake.Sent, x => x.Body.Contains("one voice for every man"));
+            Assert.Null(doc.Project.Settings.TaggedForGender);
+
+            doc.SetCastingStyle(CastingStyle.Shared);
+            fake.Sent.Clear();
+            await w.Runner.Retag(Enumerable.Range(0, doc.Project.Chapters.Count).ToList());
+            Assert.NotEmpty(fake.Sent);
+            // Every speaker request says so (the tone pass is about tone, not who speaks).
+            var speakerAsks = fake.Sent.Where(x => x.Body.Contains("Characters so far")).ToList();
+            Assert.NotEmpty(speakerAsks);
+            Assert.All(speakerAsks, x => Assert.Contains("one voice for every man and one for every woman", x.Body));
+            Assert.True(doc.Project.Settings.TaggedForGender);
+            int aiLines = TagAgainText.AiTaggedLines(doc.Project);
+            Assert.True(aiLines > 0);
+
+            // Leaving Narrator + Two Voices for Full Cast asks (never in a test run, so the
+            // window stays quiet); One Voice doesn't ask.
+            Assert.False(TagAgainText.ShouldAsk(CastingStyle.Shared, new ProjectSettings { CastingStyle = CastingStyle.OneVoice, TaggedForGender = true }, aiLines));
+            Assert.False(TagAgainText.ShouldAsk(CastingStyle.Shared, new ProjectSettings { CastingStyle = CastingStyle.FullCast }, aiLines));
+            Assert.False(TagAgainText.ShouldAsk(CastingStyle.Shared, new ProjectSettings { CastingStyle = CastingStyle.FullCast, TaggedForGender = true }, 0));
+            Assert.False(TagAgainText.ShouldAsk(CastingStyle.OneVoice, new ProjectSettings { CastingStyle = CastingStyle.FullCast, TaggedForGender = true }, aiLines));
+            doc.SetCastingStyle(CastingStyle.FullCast);
+            Assert.True(TagAgainText.ShouldAsk(CastingStyle.Shared, doc.Project.Settings, aiLines));
+            Assert.True(TagAgainText.ShouldAsk(CastingStyle.Shared, new ProjectSettings { CastingStyle = CastingStyle.FirstPerson, TaggedForGender = true }, aiLines));
+            Assert.True(TagAgainText.ShouldAsk(CastingStyle.Shared, new ProjectSettings { TaggedForGender = true }, aiLines));
+            for (int i = 0; i < 5; i++) Dispatcher.UIThread.RunJobs();
+
+            // Tag Speakers Again: every chapter, for each character; the flag goes.
+            fake.Sent.Clear();
+            await w.TagSpeakersAgain();
+            Assert.NotEmpty(fake.Sent);
+            Assert.DoesNotContain(fake.Sent, x => x.Body.Contains("one voice for every man"));
+            Assert.Null(doc.Project.Settings.TaggedForGender);
+            w.Close();
+        }
+        finally
+        {
+            account.Disconnect();
+            Environment.SetEnvironmentVariable("INNERVOICE_MODEL", null);
+            ClaudeAccount.TestHttp = null;
+        }
+    }
+
     [AvaloniaFact]
     public async Task NothingIsSentUntilTheBookSaysYesThenChangesWaitForReview()
     {

@@ -325,6 +325,16 @@ public static class CastingStyleRules
         .OrderByDescending(c => index.StatsFor(c.Id)?.Lines ?? 0)
         .Select(c => c.Id).ToList();
 
+    /// Each character's gender: the narrator's choice, else what the book says (the Mac's
+    /// `genders`). Characters with no gender are left out.
+    public static Dictionary<Guid, CharacterGender> Genders(Project project, BookIndex index)
+    {
+        var output = new Dictionary<Guid, CharacterGender>();
+        foreach (var c in project.Characters)
+            if ((c.Gender ?? ShadeProfile.Read(c, project, index).Gender?.ToCharacterGender()) is { } g) output[c.Id] = g;
+        return output;
+    }
+
     /// Who reads each character (after `Reader`). Genders are read only when the style needs them.
     public static Dictionary<Guid, VoiceRole> Readers(Project project, BookIndex index)
     {

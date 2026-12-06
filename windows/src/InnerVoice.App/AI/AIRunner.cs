@@ -76,6 +76,8 @@ public sealed partial class AIRunner(ProjectDocument document)
                 ToneRules.Apply(p);
                 foreach (var l in p.Lines)
                     if (before.TryGetValue(l.Id, out var b) && (!b.SameAssignment(l) || !b.SameTone(l))) changed.TryAdd(l.Id, b);
+                           // Narrator + Two Voices: the prompt asks mainly for each line's gender.
+                if (p.Settings.TagsForGender) p.Settings.TaggedForGender = true;
             });
             // Pronoun hints ("she said") for the prompt, from the rules run on a copy.
             var hints = RuleAttribution.Apply(document.Project.Copy());
@@ -208,6 +210,8 @@ public sealed partial class AIRunner(ProjectDocument document)
                 l.Confidence = 0;
             }
             RuleAttribution.Apply(p);
+            // The whole book again, for who speaks each line: gender-only tags are gone.
+            if (!p.Settings.TagsForGender && chapters.ToHashSet().SetEquals(Enumerable.Range(0, p.Chapters.Count))) p.Settings.TaggedForGender = null;
         });
         return TagSpeakers(chapters);
     }

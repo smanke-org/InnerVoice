@@ -165,10 +165,12 @@ public static class AttributionPrompt
         }
         result.Append(src[cursor..]);
 
-        var user = new StringBuilder("Characters so far: " + CastList(project) + "\n");
+        var genders = project.Settings.TagsForGender ? CastingStyleRules.Genders(project, index) : [];
+        var user = new StringBuilder("Characters so far: " + CastList(project, genders) + "\n");
         if (project.Character(project.Settings.PovCharacterID) is { } pov)
             user.Append($"The book is told in the first person by {pov.Name}: “I” is {pov.Name}.\n");
         if (hintLines.Count > 0) user.Append("Hints: " + string.Join("; ", hintLines) + "\n");
+        if (project.Settings.TagsForGender) user.Append(GenderFocus);
         user.Append($"\nPassage from “{chapter.Title}”:\n\n" + result.ToString().Trim() + "\n\n");
         user.Append($"For each of {string.Join(", ", order)}: give the speaker's name exactly as in the character list, " +
                     "or a new name only if the passage writes that name and the person is not in the list. If the passage " +
@@ -221,9 +223,23 @@ public static class AttributionPrompt
 
     internal static string Literal(string s) => "\"" + s + "\"";
 
-    static string CastList(Project project)
+    /// Narrator + Two Voices: one voice for every man and one for every woman, so the line's
+    /// gender is what matters, and the confidence is about that.
+    public const string GenderFocus =
+        "This audiobook uses one voice for every man and one for every woman, so what matters most is whether " +
+        "a man or a woman says each line. Still name the most likely speaker, but give a confidence for the " +
+        "speaker's gender: high when it must be a man (or a woman) even if you can't tell which one.\n";
+
+    static string CastList(Project project, IReadOnlyDictionary<Guid, CharacterGender>? genders = null)
     {
-        var cast = project.Characters.Take(40).Select(c => c.Aliases.Count == 0 ? c.Name : $"{c.Name} (also {string.Join(", ", c.Aliases)})").ToList();
+        var cast = project.Characters.Take(40).Select(c =>
+        {
+            var notes = new List<string>();
+            if (c.Aliases.Count > 0) notes.Add("also " + string.Join(", ", c.Aliases));
+            // Gender-focused tagging: the model needs each character's gender to judge it.
+            if (genders is not null && genders.TryGetValue(c.Id, out var g) && g != CharacterGender.Other) notes.Add(g == CharacterGender.Male ? "a man" : "a woman");
+            return notes.Count == 0 ? c.Name : $"{c.Name} ({string.Join("; ", notes)})";
+        }).ToList();
         return cast.Count == 0 ? "none yet" : string.Join("; ", cast);
     }
 

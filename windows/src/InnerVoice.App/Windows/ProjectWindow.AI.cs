@@ -118,6 +118,32 @@ public sealed partial class ProjectWindow
         }
     }
 
+    /// "Tag Speakers Again?" after the book left Narrator + Two Voices, where Tag Speakers only
+    /// asked the AI about each line's gender.
+    async Task AskTagAgain()
+    {
+        var s = Document.Project.Settings;
+        if (await Dialogs.Confirm(this, "Tag Speakers Again?",
+                TagAgainText.Message(s.CastingStyle, s.Purpose, TagAgainText.AiTaggedLines(Document.Project)),
+                "Tag Speakers Again", destructive: false, cancel: "Not Now"))
+            await TagSpeakersAgain();
+    }
+
+    /// The AI decides every line it tagged again (the narrator's lines and clear "said Tom"s
+    /// stay), for the whole book; picks a model first when none is ready (the Mac's
+    /// TagCommand.runAgain).
+    public async Task TagSpeakersAgain()
+    {
+        if (Runner.IsRunning) return;
+        if (!await EnsureModel() || !await ClaudeAllowed("Tag Speakers", () => CostEstimator.TagSpeakers(Document.Project))) return;
+        await Runner.Retag(Enumerable.Range(0, Document.Project.Chapters.Count).ToList());
+        if (Runner.Review is { } r)
+        {
+            Runner.Review = null;
+            await AIReviewWindow.Show(this, Document, r);
+        }
+    }
+
     /// `only`: these characters; the agent's `summaries start --character`. `ask`: the narrator
     /// clicked, so ask which model to use (the agent never asks).
     public async Task BuildSummaries(IReadOnlyCollection<Guid>? only = null, bool ask = true)

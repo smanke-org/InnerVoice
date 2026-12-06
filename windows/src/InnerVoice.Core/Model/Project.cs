@@ -463,6 +463,15 @@ public sealed class ProjectSettings : ModelObject
     /// Casting Style (docs/CASTING-STYLE.md). null: not chosen yet. (The AI voices for each
     /// shared role, `roleVoices`, stay in Extra for the Mac.)
     public CastingStyle? CastingStyle { get; set; }
+    /// Tag Speakers ran while only each line's gender mattered (Narrator + Two Voices): the AI
+    /// was told so, and its confidence is in the speaker's gender, not who exactly. Switching to
+    /// a style that gives characters their own voices offers to tag again. null: no.
+    public bool? TaggedForGender { get; set; }
+    /// Narrator + Two Voices reads every man in one voice and every woman in another, so Tag
+    /// Speakers only needs each line's gender right (`TaggedForGender`).
+    [JsonIgnore] public bool TagsForGender => CastingStyle == Core.CastingStyle.Shared;
+    /// Styles where who exactly speaks a line decides its voice.
+    [JsonIgnore] public bool TagsForCharacters => CastingStyle is null or Core.CastingStyle.FullCast or Core.CastingStyle.FirstPerson;
     /// Three Narrators: who reads the narration; null is a narrator of its own.
     public VoiceRole? NarrationRole { get; set; }
     /// Full Cast: who reads characters not marked main; null is the narrator.
