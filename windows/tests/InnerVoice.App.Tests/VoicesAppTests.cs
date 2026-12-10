@@ -341,7 +341,8 @@ public class VoicesAppTests
         Setup();
         var store = InnerVoice.App.Speech.CastPresetLibrary.Store;
         // Test runs never touch the narrator's own saved casts.
-        Assert.DoesNotContain(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), store.Folder);
+        Assert.NotEqual(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "InnerVoice", "Saved Casts"), store.Folder);
+        Assert.StartsWith(Path.GetTempPath(), store.Folder);
         try
         {
             var earlier = AiBook();
