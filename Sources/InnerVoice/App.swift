@@ -296,6 +296,8 @@ struct BookCommands: Commands {
             Divider()
             Button("Use Voices from Another Project…") { focus?.workspace.showSeriesVoices = true }
                 .disabled(focus == nil)
+            Button("Save Cast…") { focus?.workspace.showSaveCast = true }
+                .disabled(!(focus.map { CastPreset.canSave($0.document.project) } ?? false))
             // Every book with voices: on this Mac with Pocket TTS or Qwen3-TTS, or with ElevenLabs.
             Button("Clone a Voice…") {
                 guard let w = focus?.workspace else { return }

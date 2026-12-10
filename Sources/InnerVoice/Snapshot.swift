@@ -642,6 +642,14 @@ enum Snapshot {
                 workspace.showSeriesVoices = false
                 workspace.showProjectSettings = false
                 try? await Task.sleep(for: .seconds(0.5))
+                // Save Cast, then the chooser listing that saved cast (test runs keep it in a temp folder).
+                await shot("save-cast") { workspace.showSaveCast = true }
+                workspace.showSaveCast = false
+                try? await Task.sleep(for: .seconds(0.5))
+                try? CastPresetLibrary.store.save(CastPreset(id: UUID(uuidString: "5A17A7E2-0000-4000-8000-000000000001")!, name: "Saltwater series", from: document.project, index: document.index))
+                await shot("series-voices-chooser") { workspace.seriesSource = nil; workspace.showSeriesVoices = true }
+                workspace.showSeriesVoices = false
+                try? await Task.sleep(for: .seconds(0.5))
                 await shot("book-stats") { workspace.showBookStats = true }
                 workspace.showBookStats = false
                 try? await Task.sleep(for: .seconds(0.5))

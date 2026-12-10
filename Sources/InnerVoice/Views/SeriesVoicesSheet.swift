@@ -15,6 +15,9 @@ struct SeriesVoicesSheet: View {
 
     @State private var old: Project?
     @State private var oldIndex = BookIndex(.empty)
+    /// Line counts from a saved cast (it has no lines of its own); nil reads them from `oldIndex`.
+    @State private var oldLines: [UUID: Int]?
+    @State private var presets: [CastPreset] = CastPresetLibrary.store.all()
     @State private var matches: [SeriesVoices.Match] = []
     @State private var options = SeriesVoices.Options()
     @State private var loading = false
@@ -42,9 +45,38 @@ struct SeriesVoicesSheet: View {
     private var chooser: some View {
         VStack(alignment: .leading, spacing: Space.md) {
             Text("Use Voices from Another Project").font(.title2.weight(.semibold))
-            Text("Choose an earlier book in the series. You’ll match its characters to the ones in “\(document.project.title)” before anything changes.")
+            Text("Choose a saved cast, an earlier book in the series, or an earlier draft of this book. You’ll match its characters to the ones in “\(document.project.title)” before anything changes.")
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+            if !presets.isEmpty {
+                Text("Saved Casts").font(.headline).padding(.top, Space.xs)
+                VStack(spacing: 0) {
+                    ForEach(presets) { preset in
+                        Button { use(preset.cast, lines: preset.lines) } label: {
+                            HStack(spacing: Space.sm) {
+                                Image(systemName: "person.3.sequence").frame(width: 24)
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(preset.name).lineLimit(1)
+                                    Text("\(preset.summary) · from “\(preset.bookTitle)”").font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                                }
+                                Spacer()
+                                Image(systemName: "chevron.right").foregroundStyle(.tertiary)
+                            }
+                            .padding(.horizontal, Space.sm)
+                            .padding(.vertical, Space.xs)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .contextMenu {
+                            Button("Delete Saved Cast") {
+                                CastPresetLibrary.store.delete(preset.id)
+                                presets = CastPresetLibrary.store.all()
+                            }
+                        }
+                    }
+                }
+                .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 8))
+            }
             if !others.isEmpty {
                 Text("Recent Projects").font(.headline).padding(.top, Space.xs)
                 VStack(spacing: 0) {
@@ -111,10 +143,12 @@ struct SeriesVoicesSheet: View {
         }
     }
 
-    private func use(_ p: Project) {
+    private func use(_ p: Project, lines: [UUID: Int]? = nil) {
         let index = BookIndex(p)
         oldIndex = index
-        matches = SeriesVoices.suggest(from: p, oldIndex: index, to: document.project)
+        oldLines = lines
+        matches = lines.map { l in SeriesVoices.suggest(from: p, lines: { l[$0] ?? 0 }, to: document.project) }
+            ?? SeriesVoices.suggest(from: p, oldIndex: index, to: document.project)
         old = p
     }
 
@@ -148,6 +182,9 @@ struct SeriesVoicesSheet: View {
                 Text("Qwen3-TTS designs voices from Voice Notes, so this keeps those voices the same; casting and ElevenLabs' Voice Design read them too. It replaces the Voice Notes of the matched characters here.")
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     .padding(.leading, 20)
+                if !(old.settings.roleVoices ?? [:]).isEmpty {
+                    Toggle("Use the shared voices for men, women and others too", isOn: $options.roles)
+                }
                 if let e = old.settings.voiceEngine, e != document.project.settings.engine {
                     Toggle("Use the same voice engine (\(e.title))", isOn: $options.engine)
                 }
@@ -239,7 +276,7 @@ struct SeriesVoicesSheet: View {
 
     /// "214 lines · Tara · Pocket TTS": the voice on the earlier book's engine.
     private func voiceSummary(_ c: BookCharacter, old: Project) -> String {
-        let lines = oldIndex.stats[c.id]?.lines ?? 0
+        let lines = oldLines?[c.id] ?? oldIndex.stats[c.id]?.lines ?? 0
         let v = c.voice(for: old.settings.engine) ?? c.voices?.values.first
         return ([lines > 0 ? "\(lines) lines" : nil, v.map { voiceLabel($0.choice) }].compactMap { $0 }).joined(separator: " · ")
     }

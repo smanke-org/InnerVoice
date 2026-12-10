@@ -336,6 +336,42 @@ public class VoicesAppTests
     }
 
     [AvaloniaFact]
+    public void SavedCastIsSavedListedAndApplied()
+    {
+        Setup();
+        var store = InnerVoice.App.Speech.CastPresetLibrary.Store;
+        // Test runs never touch the narrator's own saved casts.
+        Assert.DoesNotContain(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), store.Folder);
+        try
+        {
+            var earlier = AiBook();
+            var tom = earlier.Project.Characters.First(c => c.Name.StartsWith("Tom"));
+            tom.SetVoice(new CastVoice(new VoiceChoice(VoiceEngine.Apple, "m2"), 1, VoiceSource.User), VoiceEngine.Apple);
+            Assert.True(CastPreset.CanSave(earlier.Project));
+            // The Save Cast window draws, then the cast is saved the way it saves.
+            var save = new SaveCastWindow(earlier);
+            save.Show();
+            Pump();
+            save.Close();
+            var preset = new CastPreset("Placeholder Series", earlier.Project, earlier.Index);
+            store.Save(preset);
+            Assert.Contains(store.All(), p => p.Id == preset.Id);
+
+            var doc = AiBook();
+            var series = new SeriesVoicesWindow(doc);
+            series.Show();
+            Pump();
+            series.Close();
+            var matches = SeriesVoices.Suggest(preset.Cast, id => preset.Lines.GetValueOrDefault(id), doc.Project);
+            doc.Change("Use Voices from Another Project", p => SeriesVoices.Apply(matches, preset.Cast, p, new SeriesVoices.Options()));
+            Assert.Equal("m2", doc.Project.Characters.First(c => c.Name.StartsWith("Tom")).Voice(VoiceEngine.Apple)?.Choice.VoiceID);
+            store.Delete(preset.Id);
+            Assert.DoesNotContain(store.All(), p => p.Id == preset.Id);
+        }
+        finally { Restore(); }
+    }
+
+    [AvaloniaFact]
     public void MacVoicesStandInOnWindows()
     {
         // A book cast on the Mac keeps its Apple voices; on a PC they're named as Mac voices.
@@ -385,6 +421,21 @@ public class VoicesAppTests
             Pump();
             series.CaptureRenderedFrame()?.Save(Path.Combine(dir, "SeriesVoices-dark.png"), (int?)null);
             series.Close();
+            var book = AiBook();
+            var saveCast = new SaveCastWindow(book);
+            saveCast.Show();
+            Pump();
+            saveCast.CaptureRenderedFrame()?.Save(Path.Combine(dir, "SaveCast-dark.png"), (int?)null);
+            saveCast.Close();
+            var store = InnerVoice.App.Speech.CastPresetLibrary.Store;
+            var preset = new CastPreset("Placeholder Series", book.Project, book.Index, Guid.Parse("5A17A7E2-0000-4000-8000-000000000001"));
+            store.Save(preset);
+            var chooser = new SeriesVoicesWindow(AiBook());
+            chooser.Show();
+            Pump();
+            chooser.CaptureRenderedFrame()?.Save(Path.Combine(dir, "SeriesVoicesSaved-dark.png"), (int?)null);
+            chooser.Close();
+            store.Delete(preset.Id);
         }
         finally { Restore(); }
     }

@@ -37,24 +37,36 @@ public enum SeriesVoices {
         public var narrator = true
         /// Use the earlier book's voice engine.
         public var engine = true
-        public init(voiceNotes: Bool = true, narrator: Bool = true, engine: Bool = true) {
+        /// Use the earlier book's shared role voices (men, women, other).
+        public var roles = true
+        public init(voiceNotes: Bool = true, narrator: Bool = true, engine: Bool = true, roles: Bool = true) {
             self.voiceNotes = voiceNotes
             self.narrator = narrator
             self.engine = engine
+            self.roles = roles
         }
     }
 
     /// Characters in the earlier book that have a voice on any engine, most lines first.
     public static func voiced(_ old: Project, index: BookIndex) -> [BookCharacter] {
+        voiced(old, lines: { index.stats[$0]?.lines ?? 0 })
+    }
+
+    /// The same, with line counts from elsewhere (a saved cast keeps them; it has no lines).
+    public static func voiced(_ old: Project, lines: (UUID) -> Int) -> [BookCharacter] {
         old.characters.filter { !($0.voices ?? [:]).isEmpty }
-            .sorted { (index.stats[$0.id]?.lines ?? 0, $1.name) > (index.stats[$1.id]?.lines ?? 0, $0.name) }
+            .sorted { (lines($0.id), $1.name) > (lines($1.id), $0.name) }
     }
 
     /// The best guess for each voiced character: who they are in this book. Main characters
     /// choose first, and nobody here is matched twice.
     public static func suggest(from old: Project, oldIndex: BookIndex, to new: Project) -> [Match] {
+        suggest(from: old, lines: { oldIndex.stats[$0]?.lines ?? 0 }, to: new)
+    }
+
+    public static func suggest(from old: Project, lines: (UUID) -> Int, to new: Project) -> [Match] {
         var taken = Set<UUID>()
-        return voiced(old, index: oldIndex).map { o in
+        return voiced(old, lines: lines).map { o in
             let free = new.characters.filter { !taken.contains($0.id) }
             if let n = free.first(where: { sameName(o, $0) }) {
                 taken.insert(n.id)
@@ -111,6 +123,15 @@ public enum SeriesVoices {
             for (engine, v) in old.settings.narratorVoices ?? [:] {
                 guard let e = VoiceEngine(rawValue: engine) else { continue }
                 new.settings.setNarratorVoice(CastVoice(choice: v.choice, confidence: 1, source: .user), for: e)
+            }
+        }
+        if options.roles {
+            for (role, byEngine) in old.settings.roleVoices ?? [:] {
+                guard let r = VoiceRole(rawValue: role) else { continue }
+                for (engine, v) in byEngine {
+                    guard let e = VoiceEngine(rawValue: engine) else { continue }
+                    new.settings.setRoleVoice(CastVoice(choice: v.choice, confidence: 1, source: .user), r, for: e)
+                }
             }
         }
         if options.engine, let e = old.settings.voiceEngine { new.settings.voiceEngine = e }

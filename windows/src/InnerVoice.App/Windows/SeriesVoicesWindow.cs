@@ -6,6 +6,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using InnerVoice.App.Document;
+using InnerVoice.App.Speech;
 using InnerVoice.App.UI;
 using InnerVoice.Core;
 
@@ -16,10 +17,13 @@ public sealed class SeriesVoicesWindow : Window
     readonly ProjectDocument document;
     readonly ContentControl body = new();
     Project? old;
+    /// Line counts from a saved cast (it has no lines of its own).
+    Dictionary<Guid, int>? oldLines;
     List<SeriesVoices.Match> matches = [];
     readonly CheckBox notes = new() { Content = "Bring their Voice Notes too", IsChecked = true };
     readonly CheckBox narrator = new() { Content = "Narrator", IsChecked = true };
     readonly CheckBox engine = new() { IsChecked = true };
+    readonly CheckBox roles = new() { Content = "Use the shared voices for men, women and others too", IsChecked = true };
 
     public static async Task Show(Window owner, ProjectDocument document) => await new SeriesVoicesWindow(document).ShowDialog(owner);
 
@@ -41,8 +45,28 @@ public sealed class SeriesVoicesWindow : Window
     {
         var column = new StackPanel { Spacing = Look.Md };
         column.Children.Add(Ui.Title("Use Voices from Another Project"));
-        column.Children.Add(Ui.Caption($"Choose an earlier book in the series. You’ll match its characters to the ones in “{document.Project.Title}” before anything changes.", Avalonia.Media.TextWrapping.Wrap));
+        column.Children.Add(Ui.Caption($"Choose a saved cast, an earlier book in the series, or an earlier draft of this book. You’ll match its characters to the ones in “{document.Project.Title}” before anything changes.", Avalonia.Media.TextWrapping.Wrap));
         if (error is not null) column.Children.Add(Ui.Text(error, brush: Look.Brush(Look.Attention), wrap: Avalonia.Media.TextWrapping.Wrap));
+        var presets = CastPresetLibrary.Store.All();
+        if (presets.Count > 0)
+        {
+            column.Children.Add(Ui.Headline("Saved Casts"));
+            foreach (var preset in presets)
+            {
+                var b = new Button
+                {
+                    HorizontalAlignment = HorizontalAlignment.Stretch,
+                    Content = Ui.Column(1, Ui.Text(preset.Name), Ui.Caption($"{preset.Summary} · from “{preset.BookTitle}”")),
+                };
+                b.Click += (_, _) => Use(preset.Cast, preset.Lines);
+                var menu = new ContextMenu();
+                var delete = new MenuItem { Header = "Delete Saved Cast" };
+                delete.Click += (_, _) => { CastPresetLibrary.Store.Delete(preset.Id); ShowChooser(null); };
+                menu.Items.Add(delete);
+                b.ContextMenu = menu;
+                column.Children.Add(b);
+            }
+        }
         var recent = AppSettings.Current.RecentProjects.Where(p => File.Exists(p) && !SamePath(p, document.FilePath)).Take(8).ToList();
         if (recent.Count > 0)
         {
@@ -82,14 +106,21 @@ public sealed class SeriesVoicesWindow : Window
         body.Content = Ui.Empty("Reading the project…", "");
         try
         {
-            old = await Task.Run(() => ReadProject(path));
-            matches = SeriesVoices.Suggest(old, new BookIndex(old), document.Project);
-            ShowMatches();
+            Use(await Task.Run(() => ReadProject(path)), null);
         }
         catch
         {
             ShowChooser($"Unable to read “{Path.GetFileNameWithoutExtension(path)}”. Choose an InnerVoice project.");
         }
+    }
+
+    void Use(Project p, Dictionary<Guid, int>? lines)
+    {
+        old = p;
+        oldLines = lines;
+        matches = lines is null ? SeriesVoices.Suggest(p, new BookIndex(p), document.Project)
+            : SeriesVoices.Suggest(p, id => lines.GetValueOrDefault(id), document.Project);
+        ShowMatches();
     }
 
     void ShowMatches()
@@ -124,6 +155,8 @@ public sealed class SeriesVoicesWindow : Window
         column.Children.Add(Ui.Caption("Qwen3-TTS designs voices from Voice Notes, and casting and ElevenLabs’ Voice Design read what they say about how a character sounds, so this keeps those voices the same. It replaces the Voice Notes of the matched characters here.", Avalonia.Media.TextWrapping.Wrap));
         narrator.IsVisible = old.Settings.NarratorVoices is { Count: > 0 };
         column.Children.Add(narrator);
+        roles.IsVisible = old.Settings.RoleVoices is { Count: > 0 };
+        column.Children.Add(roles);
         if (old.Settings.VoiceEngine is { } e && e != document.Project.Settings.Engine)
         {
             engine.Content = $"Use the same voice engine ({e.Title()})";
@@ -144,7 +177,7 @@ public sealed class SeriesVoicesWindow : Window
     void Apply()
     {
         if (old is null) return;
-        var options = new SeriesVoices.Options(notes.IsChecked == true, narrator.IsChecked == true && narrator.IsVisible, engine.IsChecked == true);
+        var options = new SeriesVoices.Options(notes.IsChecked == true, narrator.IsChecked == true && narrator.IsVisible, engine.IsChecked == true, roles.IsChecked == true && roles.IsVisible);
         var from = old;
         var chosen = matches.ToList();
         // One change, one Undo.

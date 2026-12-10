@@ -516,6 +516,50 @@ public class VoiceTests
     }
 
     [Fact]
+    public void SavedCastRoundTripsAndApplies()
+    {
+        var old = new Project();
+        var mara = new BookCharacter("Mara Quinn", "#111111") { Aliases = ["Miss Quinn"], VoiceNotes = "Warm, clipped." };
+        mara.SetVoice(new CastVoice(new VoiceChoice(VoiceEngine.Pocket, "stock:tara"), 1, VoiceSource.User), VoiceEngine.Pocket);
+        old.Characters = [mara, new BookCharacter("Silent Sam", "#444444")];
+        old.Settings.VoiceEngine = VoiceEngine.Pocket;
+        old.Settings.SetNarratorVoice(new CastVoice(new VoiceChoice(VoiceEngine.Pocket, "stock:leo"), 0.5, VoiceSource.Auto), VoiceEngine.Pocket);
+        old.Settings.SetRoleVoice(new CastVoice(new VoiceChoice(VoiceEngine.Pocket, "stock:dan"), 0.5, VoiceSource.Auto), VoiceRole.Men, VoiceEngine.Pocket);
+        Assert.True(CastPreset.CanSave(old));
+        Assert.False(CastPreset.CanSave(new Project()));
+
+        var preset = new CastPreset("Quinn series", old, new BookIndex(old));
+        Assert.Equal(["Mara Quinn"], preset.Cast.Characters.Select(c => c.Name));
+        Assert.Empty(preset.Cast.Lines);
+        Assert.Equal("1 character · narrator · 1 role voice", preset.Summary);
+
+        var dir = Path.Combine(Path.GetTempPath(), "casts-" + Guid.NewGuid());
+        try
+        {
+            var store = new CastPresetStore(dir);
+            store.Save(preset);
+            var back = Assert.Single(store.All());
+            Assert.Equal(preset.Id, back.Id);
+            Assert.Equal(preset.Lines, back.Lines);
+            Assert.Equal(mara.Id, back.Cast.Characters[0].Id);
+
+            var @new = new Project();
+            @new.Characters = [new BookCharacter("Mara", "#555555") { Aliases = ["Miss Quinn"] }];
+            var matches = SeriesVoices.Suggest(back.Cast, id => back.Lines.GetValueOrDefault(id), @new);
+            Assert.Equal(@new.Characters[0].Id, matches[0].Target);
+            SeriesVoices.Apply(matches, back.Cast, @new, new SeriesVoices.Options());
+            Assert.Equal("stock:tara", @new.Characters[0].Voice(VoiceEngine.Pocket)?.Choice.VoiceID);
+            Assert.Equal(VoiceSource.User, @new.Settings.NarratorVoice(VoiceEngine.Pocket)?.Source);
+            Assert.Equal("stock:dan", @new.Settings.RoleVoice(VoiceRole.Men, VoiceEngine.Pocket)?.Choice.VoiceID);
+            Assert.Equal(VoiceEngine.Pocket, @new.Settings.VoiceEngine);
+
+            store.Delete(preset.Id);
+            Assert.Empty(store.All());
+        }
+        finally { if (Directory.Exists(dir)) Directory.Delete(dir, true); }
+    }
+
+    [Fact]
     public void VoiceNotesBecomeAVoiceDescription()
     {
         var c = new BookCharacter("Mara Quinn", "#10B981");

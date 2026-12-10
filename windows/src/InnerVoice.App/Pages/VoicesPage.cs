@@ -57,10 +57,12 @@ public sealed partial class VoicesPage : Page
         var castAgain = Ui.Button("Cast Voices Again", () => Document.CastVoicesAgain(),
             tip: "Choose every voice again from the character summaries. Voices you chose stay.");
         var series = Ui.Button("Use Voices from Another Project…", () => { if (TopLevel.GetTopLevel(this) is Window w) _ = Windows.SeriesVoicesWindow.Show(w, Document); },
-            tip: "Give characters the voices they had in an earlier book in the series. You match the characters first.");
+            tip: "Give characters the voices from a saved cast, an earlier book in the series or an earlier draft. You match the characters first.");
+        var saveCast = Ui.Button("Save Cast…", () => { if (TopLevel.GetTopLevel(this) is Window w && CastPreset.CanSave(Document.Project)) _ = Windows.SaveCastWindow.Show(w, Document); },
+            tip: "Keep these voices on this PC for the next book in the series or a new draft.");
         playButton = Ui.Button("Play", TogglePlay, tip: "Hear the voice of the one selected");
         var help = Ui.Button("?", () => Help.HelpWindow.Show(Help.HelpTopic.Voices), tip: "Help: Voices & Listening");
-        toolbar = Ui.Row(Look.Sm, engineBox, studioSpeeds, castAgain, series, playButton, help);
+        toolbar = Ui.Row(Look.Sm, engineBox, studioSpeeds, castAgain, series, saveCast, playButton, help);
         find.Changed += BuildList;
         SpeechPlayer.Shared.Changed += UpdatePlayButton;
         VoiceHooks.EnginesUpdated += () => Refresh(false);

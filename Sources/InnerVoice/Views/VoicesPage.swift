@@ -81,7 +81,12 @@ struct VoicesPage: View {
             }
             ToolbarItem {
                 Button("Use Voices from Another Project", systemImage: "books.vertical") { workspace.showSeriesVoices = true }
-                    .help("Give characters the voices they had in an earlier book in the series. You match the characters first.")
+                    .help("Give characters the voices from a saved cast, an earlier book in the series or an earlier draft. You match the characters first.")
+            }
+            ToolbarItem {
+                Button("Save Cast", systemImage: "person.3.sequence") { workspace.showSaveCast = true }
+                    .disabled(!CastPreset.canSave(document.project))
+                    .help("Keep these voices on this Mac for the next book in the series or a new draft.")
             }
             ToolbarItem {
                 PlayStopButton(document: document, workspace: workspace)

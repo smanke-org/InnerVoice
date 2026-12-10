@@ -25,22 +25,29 @@ public static class SeriesVoices
     /// leaves them out.
     public sealed record Match(Guid Source, Guid? Target, How? How);
 
-    public sealed record Options(bool VoiceNotes = true, bool Narrator = true, bool Engine = true);
+    /// `Roles`: the earlier book's shared voices for men, women and others.
+    public sealed record Options(bool VoiceNotes = true, bool Narrator = true, bool Engine = true, bool Roles = true);
 
     /// Characters in the earlier book that have a voice on any engine, most lines first.
-    public static List<BookCharacter> Voiced(Project old, BookIndex index) => old.Characters
+    public static List<BookCharacter> Voiced(Project old, BookIndex index) => Voiced(old, id => index.StatsFor(id)?.Lines ?? 0);
+
+    /// The same, with line counts from elsewhere (a saved cast keeps them; it has no lines).
+    public static List<BookCharacter> Voiced(Project old, Func<Guid, int> lines) => old.Characters
         .Where(c => c.Voices is { Count: > 0 })
-        .OrderByDescending(c => index.StatsFor(c.Id)?.Lines ?? 0)
+        .OrderByDescending(c => lines(c.Id))
         .ThenBy(c => c.Name, StringComparer.Ordinal)
         .ToList();
 
     /// The best guess for each voiced character: who they are in this book. Main characters
     /// choose first, and nobody here is matched twice.
-    public static List<Match> Suggest(Project old, BookIndex oldIndex, Project @new)
+    public static List<Match> Suggest(Project old, BookIndex oldIndex, Project @new) =>
+        Suggest(old, id => oldIndex.StatsFor(id)?.Lines ?? 0, @new);
+
+    public static List<Match> Suggest(Project old, Func<Guid, int> lines, Project @new)
     {
         var taken = new HashSet<Guid>();
         var output = new List<Match>();
-        foreach (var o in Voiced(old, oldIndex))
+        foreach (var o in Voiced(old, lines))
         {
             var free = @new.Characters.Where(c => !taken.Contains(c.Id)).ToList();
             if (free.FirstOrDefault(n => SameName(o, n)) is { } n1)
@@ -110,6 +117,12 @@ public static class SeriesVoices
             foreach (var (engine, v) in old.Settings.NarratorVoices ?? [])
                 if (VoiceEngines.Parse(engine) is { } e)
                     @new.Settings.SetNarratorVoice(new CastVoice(v.Choice.Copy(), 1, VoiceSource.User), e);
+        if (options.Roles)
+            foreach (var (role, byEngine) in old.Settings.RoleVoices ?? [])
+                if (Enum.TryParse<VoiceRole>(role, ignoreCase: true, out var r))
+                    foreach (var (engine, v) in byEngine)
+                        if (VoiceEngines.Parse(engine) is { } e)
+                            @new.Settings.SetRoleVoice(new CastVoice(v.Choice.Copy(), 1, VoiceSource.User), r, e);
         if (options.Engine && old.Settings.VoiceEngine is { } eng) @new.Settings.VoiceEngine = eng;
         return count;
     }

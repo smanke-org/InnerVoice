@@ -289,6 +289,8 @@ final class Workspace {
     var showBookStats = false
     /// Use Voices from Another Project (a book earlier in the series).
     var showSeriesVoices = false
+    /// Save Cast: keep this book's voices for the next book or draft.
+    var showSaveCast = false
     /// The earlier book, already read (snapshots pass a made-up one).
     var seriesSource: Project?
     /// "Analyze the Whole Cast Again?" before a second Build Summaries for everyone.

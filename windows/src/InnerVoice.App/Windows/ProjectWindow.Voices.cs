@@ -36,6 +36,7 @@ public sealed partial class ProjectWindow
         var voicesSeparator = new Separator();
         book.Items.Add(voicesSeparator);
         book.Items.Add(Typed(Item("Use Voices from Another _Project…", null, () => _ = SeriesVoicesWindow.Show(this, Document)), p => p.ShowsVoices));
+        book.Items.Add(Typed(Item("Sa_ve Cast…", null, () => { if (CastPreset.CanSave(Document.Project)) _ = SaveCastWindow.Show(this, Document); }), p => p.ShowsVoices));
         book.Items.Add(Typed(Item("C_lone a Voice…", null, () => CloneVoice(null)), p => p.ShowsVoices));
         book.Items.Add(Typed(Item("_Play Line", "Ctrl+Space", PlayLine), p => p.ShowsVoices));
         book.Items.Add(Typed(Item("Play from _Here", "Ctrl+Shift+Space", PlayFromHere), p => p.ShowsVoices));

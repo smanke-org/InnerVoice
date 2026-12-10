@@ -1335,3 +1335,40 @@ private extension Line {
     #expect(ChatTemplate.harmony.render(msgs, prefill: "").hasSuffix("<|start|>user<|message|>Who speaks?<|end|><|start|>assistant<|channel|>final<|message|>"))
     #expect(!ModelCatalog.all.contains { $0.id.hasPrefix("qwen") })
 }
+
+@Test func savedCastRoundTripsAndApplies() throws {
+    var old = Project.empty
+    var mara = BookCharacter(name: "Mara Quinn", aliases: ["Miss Quinn"], colorHex: "#111111", voiceNotes: "Warm, clipped.")
+    mara.setVoice(CastVoice(choice: VoiceChoice(engine: .pocket, voiceID: "stock:tara"), confidence: 1, source: .user), for: .pocket)
+    let silent = BookCharacter(name: "Silent Sam", colorHex: "#444444")
+    old.characters = [mara, silent]
+    old.settings.voiceEngine = .pocket
+    old.settings.setNarratorVoice(CastVoice(choice: VoiceChoice(engine: .pocket, voiceID: "stock:leo"), confidence: 0.5, source: .auto), for: .pocket)
+    old.settings.setRoleVoice(CastVoice(choice: VoiceChoice(engine: .pocket, voiceID: "stock:dan"), confidence: 0.5, source: .auto), .men, for: .pocket)
+    #expect(CastPreset.canSave(old))
+    #expect(!CastPreset.canSave(.empty))
+
+    let preset = CastPreset(name: "Quinn series", from: old, index: BookIndex(old))
+    #expect(preset.cast.characters.map(\.name) == ["Mara Quinn"])
+    #expect(preset.cast.lines.isEmpty)
+
+    let dir = FileManager.default.temporaryDirectory.appending(path: "casts-\(UUID())")
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let store = CastPresetStore(folder: dir)
+    try store.save(preset)
+    let back = try #require(store.all().first)
+    #expect(back.id == preset.id && back.cast.characters == preset.cast.characters && back.lines == preset.lines)
+
+    var new = Project.empty
+    new.characters = [BookCharacter(name: "Mara", aliases: ["Miss Quinn"], colorHex: "#555555")]
+    let matches = SeriesVoices.suggest(from: back.cast, lines: { back.lines[$0] ?? 0 }, to: new)
+    #expect(matches.first?.target == new.characters[0].id)
+    SeriesVoices.apply(matches, from: back.cast, to: &new, options: .init())
+    #expect(new.characters[0].voice(for: .pocket)?.choice.voiceID == "stock:tara")
+    #expect(new.settings.narratorVoice(for: .pocket)?.source == .user)
+    #expect(new.settings.roleVoice(.men, for: .pocket)?.choice.voiceID == "stock:dan")
+    #expect(new.settings.voiceEngine == .pocket)
+
+    store.delete(preset.id)
+    #expect(store.all().isEmpty)
+}
