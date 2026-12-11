@@ -95,6 +95,8 @@ Calm, clear, encouraging. Talk to the narrator as "you". Say "click".
 | This Mac’s list | One pronunciation list for every book on the computer ("This PC" on Windows), in Settings › Pronunciations; a book can turn it off (Use This Mac’s Pronunciations) and keeps a copy of the entries it uses | master list, global list, library, system-wide list |
 | Another Computer | A This Mac entry from the computer a book was last saved on, kept in the book’s copy | imported, foreign |
 | Teleprompter | The book in large type for the booth, one paragraph at a time; it keeps your place but doesn't record | Record, prompter, studio |
+| Follow My Voice | The Teleprompter moving on as you read aloud, from speech recognized on the Mac (nothing recorded or sent); "Listening", "Lost My Place" | voice tracking, auto-scroll, voice control, AI follow |
+| Next key / Previous key | The keys that move the Teleprompter on and back (Settings › Teleprompter), or a recorded key a pedal or clicker sends ("Record Key…") | hotkey, shortcut, trigger |
 | Revised Manuscript | A new draft imported into an existing project | update, new version |
 | Model | The AI that reads the book: downloaded, Apple's on-device model, or Claude (Cloud) | engine, LLM |
 | Estimated cost | What a Claude run will cost with the chosen model, worked out on the Mac before anything is sent; tokens only for a model with no known price. Always called an estimate | price, quote, bill |

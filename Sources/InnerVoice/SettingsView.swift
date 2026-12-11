@@ -80,8 +80,8 @@ struct ManuscriptSettings: View {
 }
 
 struct RecordingSettings: View {
-    @AppStorage("record.fontSize") private var fontSize = 30.0
-    @AppStorage("record.nextKey") private var nextKey = "space"
+    @AppStorage(TeleprompterPrefs.fontSize) private var fontSize = 30.0
+    @AppStorage(TeleprompterPrefs.followVoice, store: ReadingStyle.store) private var followVoice = false
 
     var body: some View {
         Section("Teleprompter") {
@@ -92,18 +92,13 @@ struct RecordingSettings: View {
                 }
             }
         }
+        TeleprompterKeySettings()
         Section {
-            Picker("Next paragraph", selection: $nextKey) {
-                Text("Space").tag("space")
-                Text("Down Arrow").tag("down")
-                Text("Page Down").tag("pagedown")
-                Text("Return").tag("return")
-            }
-            LabeledContent("Previous paragraph") { Text("Left Arrow, Up Arrow or Page Up").foregroundStyle(.secondary) }
+            Toggle("Follow my voice as I read", isOn: $followVoice)
         } header: {
-            Text("Keys")
+            Text("Follow My Voice")
         } footer: {
-            Text("Most foot pedals send Page Down or an arrow key. Set your pedal to one of these, then pick it here. Right Arrow always moves on.")
+            Text("The Teleprompter listens while it's open and moves on as you read, gray for the words you've said. Speech is recognized on this Mac and never sent anywhere; nothing is recorded. Skipped words, ad-libs and retakes are fine. If it loses your place, keep reading or press your Next key. The first time, macOS asks to let InnerVoice use the microphone and Speech Recognition. Also in the Teleprompter's own bar.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }

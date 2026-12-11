@@ -201,7 +201,7 @@ struct GuidedStepsBar: View {
                         action: .init(title: "Export Audio…", kind: .exportAudio))
         case .teleprompter?:
             return Card(symbol: "text.alignleft", title: "Read in the booth",
-                        text: "A large-type teleprompter, one paragraph at a time with who speaks it. Record in your own audio app; Space moves on and it starts where you left off.",
+                        text: "A large-type teleprompter, one paragraph at a time with who speaks it. Record in your own audio app; your Next key (Space unless you change it) or Follow My Voice moves on, and it starts where you left off.",
                         action: page == .teleprompter ? nil : .init(title: "Open Teleprompter", kind: .teleprompter))
         case nil:
             return Card(symbol: "checkmark.circle", title: "Every step is done",

@@ -358,9 +358,14 @@ enum HelpTopic: String, CaseIterable, Identifiable, Hashable {
             .text("The Teleprompter shows the book in large type for the booth, one paragraph at a time, with the speaker's name, color and voice cue, and who speaks next below it. Each book opens where you left off."),
             .keys([
                 ("Space or →", "Next paragraph"),
-                ("←", "Back one paragraph"),
+                ("← or ↑", "Back one paragraph"),
             ]),
-            .text("Foot pedals work too: most send Space, Page Down or the arrow keys. Pick the key in Settings › Teleprompter, along with the text size."),
+            .text("Noisy keyboard, foot pedal or presenter clicker? Choose the Next and Previous keys in Settings › Teleprompter: Space, Return, Right Arrow, Down Arrow or Page Down, or Record Key… and press any key (a pedal or clicker that sends a key works the same way). While the Teleprompter is open it keeps those keys to itself, so they never type, press a button or scroll. Previous can be None."),
+            .heading("Follow My Voice"),
+            .text("Click Follow My Voice in the Teleprompter's bar (or turn it on in Settings › Teleprompter) and it moves on as you read aloud: the words you've said turn gray, a long paragraph scrolls along, and the next paragraph comes up as you finish one."),
+            .text("It listens with speech recognition on this Mac. Nothing is recorded, kept or sent anywhere, and no AI model is used: it matches the words it hears against the text near your place. Skipped words, ad-libs and retakes are fine; it moves on only when it hears two or three words in a row from the page."),
+            .text("Lost My Place means what it hears doesn't match the text nearby (a chat between takes, say). Keep reading and it finds you again, or press your Next or Previous key: the keys always work as a nudge."),
+            .text("The first time, macOS asks to let InnerVoice use the microphone and Speech Recognition. If you said no, turn InnerVoice on in System Settings › Privacy & Security › Microphone and › Speech Recognition. On-device recognition needs Dictation's English download (System Settings › Keyboard)."),
             .tip("InnerVoice doesn't record sound. Record in your own audio app while you read; the Teleprompter only keeps your place."),
         ]
 
@@ -439,8 +444,8 @@ enum HelpTopic: String, CaseIterable, Identifiable, Hashable {
             ]),
             .heading("Teleprompter"),
             .keys([
-                ("Space or →", "Next paragraph"),
-                ("←", "Previous paragraph"),
+                ("Space or →", "Next paragraph (or the key you chose)"),
+                ("← or ↑", "Previous paragraph (or the key you chose)"),
             ]),
             .heading("Everywhere"),
             .keys([
@@ -465,7 +470,7 @@ enum HelpTopic: String, CaseIterable, Identifiable, Hashable {
                 ("Manuscript", "The typeface, text size, line spacing, and initials, first names or full names in the margin"),
                 ("AI", "The model"),
                 ("Voices", "Table reads, written text, the voice engines and saved audio"),
-                ("Teleprompter", "The Teleprompter's text size and keys"),
+                ("Teleprompter", "The Teleprompter's text size, its Next and Previous keys (or a recorded pedal key), and Follow My Voice"),
                 ("Activity", "What InnerVoice has done for you: lines tagged, how often the AI's guesses held up (by model), time saved, audio made"),
             ]),
             .heading("Activity and Book Stats"),

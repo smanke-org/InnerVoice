@@ -310,6 +310,22 @@ enum Snapshot {
                     workspace.page = .teleprompter
                     workspace.teleprompterParagraph = document.project.chapters.first?.paragraphs.dropFirst(1).first?.id
                 }
+                // Follow My Voice, part way through the paragraph (test runs never use the microphone).
+                ReadingStyle.store.set(true, forKey: TeleprompterPrefs.followVoice)
+                if wants("teleprompter-follow") || wants("teleprompter-lost") {
+                    workspace.page = .teleprompter
+                    try? await Task.sleep(for: .seconds(1.0))
+                    // Half of the paragraph on screen read aloud.
+                    let shown = workspace.teleprompterParagraph
+                    if let text = document.project.chapters.flatMap(\.paragraphs).first(where: { $0.id == shown })?.text {
+                        let words = text.split(separator: " ")
+                        VoiceFollow.testCurrent?.hear(words.prefix(max(3, words.count / 2)).joined(separator: " "))
+                    }
+                }
+                await shot("teleprompter-follow", settle: 1.0) {}
+                VoiceFollow.testCurrent?.hear("and then we all went over the hill for a cup of tea with everyone there and it was lovely really")
+                await shot("teleprompter-lost", settle: 0.5) {}
+                ReadingStyle.store.set(false, forKey: TeleprompterPrefs.followVoice)
                 await shot("review", settle: 1.0) { workspace.reviewFilter = "guesses"; workspace.page = .review }
                 // Context at its least: the paragraph alone, − disabled (test runs keep their own store).
                 await shot("review-context", settle: 1.0) {

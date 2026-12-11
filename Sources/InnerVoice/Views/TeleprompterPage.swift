@@ -3,14 +3,23 @@ import InnerVoiceKit
 import SwiftUI
 
 /// The teleprompter for the booth: one paragraph at a time in large type, the speaker's
-/// color and voice cue, the next speaker below. Space or → moves on, ← goes back; foot
-/// pedals that send keys work too. InnerVoice doesn't record sound: the narrator records in
-/// their own audio app. Each book opens where it was left off.
+/// color and voice cue, the next speaker below. The narrator's Next and Previous keys
+/// (Settings › Teleprompter; Space and ← unless changed, foot pedals and clickers that send a
+/// key too) are caught before anything else in the window (`TeleprompterKeyCatcher`). Follow
+/// My Voice (`VoiceFollow`) moves on as the narrator reads; the keys still nudge it.
+/// InnerVoice doesn't record sound: the narrator records in their own audio app. Each book
+/// opens where it was left off.
 struct TeleprompterPage: View {
     @ObservedObject var document: InnerVoiceDocument
     @Bindable var workspace: Workspace
-    @AppStorage("record.fontSize") private var fontSize = 30.0
-    @AppStorage("record.nextKey") private var nextKey = "space"
+    @AppStorage(TeleprompterPrefs.fontSize) private var fontSize = 30.0
+    // Read here only so the key hints redraw when Settings changes them.
+    @AppStorage(TeleprompterPrefs.nextKey, store: ReadingStyle.store) private var nextKey = TeleprompterKeys.defaultNext
+    @AppStorage(TeleprompterPrefs.backKey, store: ReadingStyle.store) private var backKey = TeleprompterKeys.defaultBack
+    @AppStorage(TeleprompterPrefs.customNext, store: ReadingStyle.store) private var customNext = ""
+    @AppStorage(TeleprompterPrefs.customBack, store: ReadingStyle.store) private var customBack = ""
+    @AppStorage(TeleprompterPrefs.followVoice, store: ReadingStyle.store) private var followVoice = false
+    @State private var follow = VoiceFollow()
     @FocusState private var focused: Bool
 
     /// Every readable paragraph in book order (headings and scene breaks are skipped).
@@ -46,34 +55,46 @@ struct TeleprompterPage: View {
         .focusable()
         .focusEffectDisabled()
         .focused($focused)
-        .onAppear { focused = true }
-        .onKeyPress(keys: [.space, .rightArrow, .downArrow, .pageDown, .return]) { press in
-            guard matchesNext(press.key) || press.key == .rightArrow else { return .ignored }
-            move(1, all: all)
-            return .handled
+        .onAppear {
+            focused = true
+            if followVoice { startFollowing(all) }
         }
-        .onKeyPress(keys: [.leftArrow, .upArrow, .pageUp]) { _ in
-            move(-1, all: all)
-            return .handled
+        .onDisappear { follow.stop() }
+        .onChange(of: followVoice) { _, on in
+            if on { startFollowing(paragraphs) } else { follow.stop() }
         }
-    }
-
-    private func matchesNext(_ key: KeyEquivalent) -> Bool {
-        switch nextKey {
-        case "space": key == .space
-        case "down": key == .downArrow
-        case "pagedown": key == .pageDown
-        case "return": key == .return
-        default: key == .space
+        .onChange(of: all.count) { _, _ in
+            // The text changed under the follower: cut it into words again.
+            guard follow.isOn else { return }
+            follow.stop()
+            if followVoice { startFollowing(paragraphs) }
         }
+        .background(TeleprompterKeyCatcher { action in
+            move(action == .next ? 1 : -1, all: paragraphs)
+        })
     }
 
     private func move(_ delta: Int, all: [(chapter: Int, paragraph: Paragraph)]) {
         guard !all.isEmpty else { return }
         let next = max(0, min(all.count - 1, currentIndex(all) + delta))
-        let id = all[next].paragraph.id
+        show(next, all: all)
+        follow.jump(to: next)
+    }
+
+    private func show(_ index: Int, all: [(chapter: Int, paragraph: Paragraph)]) {
+        guard all.indices.contains(index) else { return }
+        let id = all[index].paragraph.id
         withAnimation(.easeOut(duration: 0.18)) { workspace.teleprompterParagraph = id }
         TeleprompterPosition.save(id, for: document.project)
+    }
+
+    private func startFollowing(_ all: [(chapter: Int, paragraph: Paragraph)]) {
+        guard !all.isEmpty else { return }
+        follow.onParagraph = { index in show(index, all: paragraphs) }
+        let names = document.project.characters.flatMap { [$0.name] + $0.aliases }
+        let texts = all.map(\.paragraph.text)
+        let start = currentIndex(all)
+        Task { await follow.start(paragraphs: texts, at: start, names: names) }
     }
 
     // MARK: Parts
@@ -109,7 +130,10 @@ struct TeleprompterPage: View {
         let speakers = uniqueSpeakers(lines)
         let next = all.indices.contains(i + 1) ? all[i + 1].paragraph : nil
         let nextSpeakers = next.map { p in uniqueSpeakers((document.index.linesByParagraph[p.id] ?? []).map { document.project.lines[$0] }) } ?? []
-        return ScrollView {
+        // Follow My Voice: the words already read turn gray, and a long paragraph scrolls along.
+        let read = follow.follower?.readOffset(inParagraph: i, length: current.text.utf16.count)
+        let through = follow.follower.map { $0.paragraph == i ? $0.fractionThroughParagraph : 0 } ?? 0
+        return ScrollViewReader { proxy in ScrollView {
             VStack(alignment: .leading, spacing: Space.xxl) {
                 if i > 0 {
                     Text(all[i - 1].paragraph.text)
@@ -122,7 +146,7 @@ struct TeleprompterPage: View {
                         ForEach(speakers, id: \.self) { id in speakerChip(id) }
                     }
                 }
-                Text(attributed(current, lines: lines))
+                Text(attributed(current, lines: lines, readTo: read))
                     .font(.system(size: fontSize, design: ReadingStyle.serif ? .serif : .default))
                     .lineSpacing(fontSize * 0.35)
                     .textSelection(.enabled)
@@ -150,6 +174,10 @@ struct TeleprompterPage: View {
             .frame(maxWidth: 960, alignment: .leading)
             .frame(maxWidth: .infinity)
         }
+        .onChange(of: through) { _, fraction in
+            withAnimation(.easeInOut(duration: 0.4)) { proxy.scrollTo(current.id, anchor: UnitPoint(x: 0, y: fraction)) }
+        }
+        }
     }
 
     private func uniqueSpeakers(_ lines: [Line]) -> [UUID] {
@@ -176,9 +204,12 @@ struct TeleprompterPage: View {
     }
 
     /// The paragraph with each line tinted in its speaker's color.
-    private func attributed(_ p: Paragraph, lines: [Line]) -> AttributedString {
+    private func attributed(_ p: Paragraph, lines: [Line], readTo: Int? = nil) -> AttributedString {
         var s = AttributedString(p.text)
         let chars = Array(p.text.utf16)
+        if let readTo, readTo > 0, let end = AttributedString.Index(String.Index(utf16Offset: min(readTo, chars.count), in: p.text), within: s) {
+            s[s.startIndex..<end].foregroundColor = .secondary
+        }
         for line in lines {
             guard line.range.end <= chars.count else { continue }
             let color: Color = document.project.needsYou(line) ? Color(nsColor: .attention) : Color(hexString: document.project.character(line.speakerID)?.colorHex ?? "#888888")
@@ -194,14 +225,15 @@ struct TeleprompterPage: View {
     private func controls(all: [(chapter: Int, paragraph: Paragraph)]) -> some View {
         HStack(spacing: Space.md) {
             Button("Previous", systemImage: "chevron.left") { move(-1, all: all) }
-                .help("Go back a paragraph (←)")
+                .help(TeleprompterPrefs.backName.map { "Go back a paragraph (\($0))" } ?? "Go back a paragraph")
             Button("Next", systemImage: "chevron.right") { move(1, all: all) }
-                .help("Next paragraph (Space or →)")
+                .help("Next paragraph (\(TeleprompterPrefs.nextName))")
                 .buttonStyle(.borderedProminent)
             Spacer()
-            Text("Record in your own audio app while you read")
-                .font(.caption)
-                .foregroundStyle(.tertiary)
+            followStatus
+            Toggle(isOn: $followVoice) { Label("Follow My Voice", systemImage: "waveform") }
+                .toggleStyle(.button)
+                .help(followVoice ? "Stop following your voice" : "Move on as you read aloud, using speech recognition on this Mac. Nothing is recorded or sent.")
             Menu("Text Size", systemImage: "textformat.size") {
                 Button("Larger") { fontSize = min(64, fontSize + 4) }
                 Button("Smaller") { fontSize = max(18, fontSize - 4) }
@@ -211,6 +243,45 @@ struct TeleprompterPage: View {
         }
         .padding(.horizontal, Space.xl)
         .padding(.vertical, Space.md)
+    }
+
+    /// What Follow My Voice is doing, or the keys when it's off.
+    @ViewBuilder private var followStatus: some View {
+        switch follow.status {
+        case .off:
+            Text(keyHint).font(.caption).foregroundStyle(.tertiary)
+        case .starting:
+            Label("Starting…", systemImage: "mic").font(.caption).foregroundStyle(.secondary)
+        case .listening:
+            Label("Listening", systemImage: "mic.fill")
+                .symbolEffect(.variableColor.iterative, options: .repeating)
+                .font(.caption.weight(.medium))
+                .foregroundStyle(Color.accentColor)
+                .help("Following your voice on this Mac. \(TeleprompterPrefs.nextName) or Next still moves on by hand.")
+        case .lost:
+            Label("Lost My Place", systemImage: "questionmark.bubble")
+                .font(.caption.weight(.medium))
+                .foregroundStyle(.secondary)
+                .help("What it hears doesn't match the text near your place. Keep reading: it moves again as soon as it hears a few words in a row from the page. Next and Previous move it by hand.")
+        case .problem(let text, let privacy):
+            HStack(spacing: Space.sm) {
+                Label(text, systemImage: "mic.slash")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+                    .frame(maxWidth: 420, alignment: .trailing)
+                    .help(text)
+                if let privacy {
+                    Button("Open Privacy Settings") { VoiceFollow.openPrivacy(privacy) }.controlSize(.small)
+                }
+            }
+        }
+    }
+
+    private var keyHint: String {
+        _ = (nextKey, backKey, customNext, customBack)
+        let next = TeleprompterPrefs.nextName
+        return TeleprompterPrefs.backName.map { "\(next): next · \($0): back" } ?? "\(next): next"
     }
 }
 
