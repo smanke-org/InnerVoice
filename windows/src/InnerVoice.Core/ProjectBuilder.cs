@@ -34,7 +34,7 @@ public static class PronunciationFinder
     /// `isKnownWord` says whether a lowercase word is in the dictionary. Capitalized words
     /// that appear mid-sentence and aren't dictionary words, and repeated non-dictionary
     /// lowercase words, are candidates.
-    public static List<Candidate> Candidates(Project project, Func<string, bool> isKnownWord)
+    public static List<Candidate> Candidates(Project project, Func<string, bool> isKnownWord, int minLowercaseCount = 2)
     {
         var counts = new Dictionary<string, int>();
         var first = new Dictionary<string, Guid>();
@@ -75,7 +75,7 @@ public static class PronunciationFinder
             else
             {
                 var cap = char.ToUpperInvariant(word[0]) + word[1..];
-                if (count < 2 || isKnownWord(lower) || counts.ContainsKey(cap)) continue;
+                if (count < minLowercaseCount || isKnownWord(lower) || counts.ContainsKey(cap)) continue;
             }
             if (!seenLower.Add(lower)) continue;
             int occurrences = count + (capitalized ? 0 : counts.GetValueOrDefault(Capitalized(word)));
@@ -128,9 +128,9 @@ public static class PronunciationFinder
     }
 
     /// Adds new candidates to the project's list, keeping the narrator's entries and dismissals.
-    public static void Refresh(Project project, Func<string, bool> isKnownWord)
+    public static void Refresh(Project project, Func<string, bool> isKnownWord, int minLowercaseCount = 2)
     {
-        var found = Candidates(project, isKnownWord);
+        var found = Candidates(project, isKnownWord, minLowercaseCount);
         var byTerm = new Dictionary<string, int>();
         for (int i = 0; i < project.Pronunciations.Count; i++) byTerm.TryAdd(project.Pronunciations[i].Term.ToLowerInvariant(), i);
         foreach (var c in found)

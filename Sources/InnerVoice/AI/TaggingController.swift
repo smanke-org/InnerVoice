@@ -6,7 +6,7 @@ import Observation
 /// chapter by chapter while the narrator keeps reading; Stop keeps what is done.
 @Observable
 final class TaggingController {
-    enum Job: Equatable { case tagging, summaries }
+    enum Job: Equatable { case tagging, summaries, unfamiliar }
 
     struct Status: Equatable {
         var job: Job
@@ -36,7 +36,12 @@ final class TaggingController {
     private static var lastJob: Job = .tagging
     /// For the quit question and the updater: what any project is busy with.
     static var busyReason: String? {
-        running > 0 ? (lastJob == .tagging ? "tagging speakers" : "building summaries") : nil
+        guard running > 0 else { return nil }
+        switch lastJob {
+        case .tagging: return "tagging speakers"
+        case .summaries: return "building summaries"
+        case .unfamiliar: return "looking up unfamiliar words"
+        }
     }
     /// The last run's result, shown in a banner until dismissed.
     var finished: String?
@@ -448,6 +453,86 @@ final class TaggingController {
                 }
             }
         }
+    }
+
+    // MARK: Unfamiliar Words
+
+    /// Finds words the book language's dictionary doesn't know and, in AI Guess, asks the model
+    /// which a listener wouldn't know, where each comes from and how to say it. One undo step.
+    func findUnfamiliarWords(undoManager: UndoManager?) {
+        guard let document, !isRunning, !document.claude.isRunning else { return }
+        let language = document.project.settings.language
+        let before = document.project.pronunciations
+        document.applyQuietly { UnfamiliarWords.refresh(&$0) { SpellCheck.isKnown($0, language: language) } }
+        let found = document.project.pronunciations.count - before.count
+        guard document.project.settings.unfamiliarMode == .ai else {
+            let after = document.project.pronunciations
+            document.registerRunUndo("Find Unfamiliar Words", undoManager: undoManager,
+                                     restore: { $0.pronunciations = before }, redo: { $0.pronunciations = after })
+            finished = found == 0 ? "No new unfamiliar words." : (found == 1 ? "Found 1 unfamiliar word." : "Found \(found) unfamiliar words.")
+            return
+        }
+        let chunks = UnfamiliarPrompt.chunks(project: document.project, index: document.index)
+        guard Self.claudeAllowed(document, undoManager: undoManager, action: "Find Unfamiliar Words",
+                                 estimate: { CostEstimator.requests(chunks.map(\.messages), outputEach: 1200) }) else {
+            document.applyQuietly { $0.pronunciations = before }
+            return
+        }
+        failure = nil
+        finished = nil
+        status = Status(job: .unfamiliar, progress: 0, message: "Loading the model…")
+        task = Task { [weak self] in
+            guard let self else { return }
+            var kept = 0, looked = 0
+            defer {
+                self.status = nil
+                self.model = nil
+                let after = document.project.pronunciations
+                if after != before {
+                    document.registerRunUndo("Find Unfamiliar Words", undoManager: undoManager,
+                                             restore: { $0.pronunciations = before }, redo: { $0.pronunciations = after })
+                }
+            }
+            do {
+                guard !chunks.isEmpty else {
+                    self.finished = "No new words to look up."
+                    return
+                }
+                let model = try await ModelManager.shared.model(bookAllowed: document.project.settings.cloudTextAllowed != nil, book: document.project.usageKey)
+                self.model = model
+                let total = Double(chunks.count)
+                for (n, chunk) in chunks.enumerated() {
+                    try Task.checkCancellation()
+                    self.status = Status(job: .unfamiliar, progress: Double(n) / total,
+                                         message: "Looking up unfamiliar words (\(n + 1) of \(chunks.count))…")
+                    let text = try await model.complete(chunk.messages, grammar: UnfamiliarPrompt.grammar, maxTokens: 1600) { [weak self] f in
+                        Task { @MainActor in
+                            guard let self, self.status?.job == .unfamiliar else { return }
+                            self.status?.progress = max(self.status?.progress ?? 0, (Double(n) + f) / total)
+                        }
+                    }
+                    guard let answers = UnfamiliarPrompt.parse(text, chunk: chunk) else {
+                        Self.log("unparseable unfamiliar words reply: \(text.prefix(300))")
+                        continue
+                    }
+                    looked += answers.count
+                    document.applyQuietly { kept += UnfamiliarPrompt.apply(answers, to: &$0) }
+                }
+                self.finished = kept == 0 ? "Looked up \(looked) words: none look unfamiliar." :
+                    "Found \(kept) unfamiliar \(kept == 1 ? "word" : "words"), each with where it comes from and a suggested Say It As to check."
+            } catch {
+                if Task.isCancelled || error is CancellationError {
+                    self.finished = "Stopped. Words looked up so far are kept."
+                } else {
+                    self.failure = error.localizedDescription
+                }
+            }
+        }
+    }
+
+    /// Unfamiliar Words' progress without running it (snapshot mode).
+    func debugUnfamiliar(_ progress: Double?) {
+        status = progress.map { Status(job: .unfamiliar, progress: $0, message: "Looking up unfamiliar words (1 of 2)…") }
     }
 
     /// Shows a status without running anything (snapshot mode).

@@ -46,7 +46,7 @@ public static class Exporter
         Kind.Manuscript => "The whole book with colors and initials, and a character key. For printing or reading on an iPad.",
         Kind.Cast => "Every character with their summary, voice notes, narrator and line counts.",
         Kind.Profiles => "Every character’s physical description, changes during the story, continuity to check, and summary. For the author.",
-        _ => "Every term with how to say it and your notes.",
+        _ => "Every term with how to say it, where it comes from, where it’s first used and your notes. A prep sheet for the booth.",
     };
 
     public static Format[] Formats(Kind k) => k switch
@@ -223,6 +223,14 @@ public static class Exporter
                     row.Runs.Add(BodyRun(p.SayItAs.Length == 0 ? "  —" : $"  {p.SayItAs}"));
                     if (p.Confirmed) row.Runs.Add(SmallRun("  ✓ confirmed", gray));
                     output.Add(row);
+                    var about = new[]
+                    {
+                        p.Origin,
+                        p.FirstParagraphID is { } first ? $"First used {index.TitledReference(first, project)}" : null,
+                        p.Occurrences > 0 ? $"{p.Occurrences}×" : null,
+                    }.Where(x => x is not null);
+                    var aboutText = string.Join(" · ", about);
+                    if (aboutText.Length > 0) output.Add(Text(aboutText, Small, color: gray, spacing: 2, indent: 12));
                     if (p.Notes.Length > 0) output.Add(Text(p.Notes, Small, color: gray, spacing: 8, indent: 12));
                 }
                 break;
@@ -470,9 +478,13 @@ public static class Exporter
         var rows = new List<string>();
         if (o.Kind == Kind.Pronunciations)
         {
-            rows.Add("Term,Say It As,Notes,Confirmed,Count");
+            rows.Add("Term,Say It As,Origin,Notes,Confirmed,Count,First Use");
             foreach (var p in project.Pronunciations.Where(p => !p.Dismissed))
-                rows.Add(string.Join(",", Q(p.Term), Q(p.SayItAs), Q(p.Notes), p.Confirmed ? "yes" : "no", p.Occurrences.ToString(CultureInfo.InvariantCulture)));
+            {
+                var first = p.FirstParagraphID is { } fid ? document.Index.TitledReference(fid, project) : "";
+                rows.Add(string.Join(",", Q(p.Term), Q(p.SayItAs), Q(p.Origin ?? ""), Q(p.Notes), p.Confirmed ? "yes" : "no",
+                    p.Occurrences.ToString(CultureInfo.InvariantCulture), Q(first)));
+            }
             return string.Join("\n", rows);
         }
         rows.Add("Name,Also Called,Narrator,Lines,Words,First Chapter," + string.Join(",", FactKinds.NarratorOrder.Select(k => k.Title())) + ",Voice Notes,Notes");

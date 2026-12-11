@@ -86,7 +86,7 @@ public class ExportTests
                             var bytes = File.ReadAllBytes(path);
                             Assert.Equal(new byte[] { 0xEF, 0xBB, 0xBF }, bytes[..3]);
                             var header = Encoding.UTF8.GetString(bytes[3..]).Split('\n')[0];
-                            Assert.Equal(kind == Exporter.Kind.Pronunciations ? "Term,Say It As,Notes,Confirmed,Count"
+                            Assert.Equal(kind == Exporter.Kind.Pronunciations ? "Term,Say It As,Origin,Notes,Confirmed,Count,First Use"
                                 : "Name,Also Called,Narrator,Lines,Words,First Chapter,Age,Gender,Accent & Origin,Voice,Personality,Appearance,History,Relationships,Other,Voice Notes,Notes",
                                 header);
                             break;
@@ -142,8 +142,9 @@ public class ExportTests
         owner.Close();
     }
 
-    /// The pronunciation guide, as the Mac's: terms A to Z with how to say them, confirmed ones
-    /// marked, notes under them, dismissed ones left out; the CSV in the book's order.
+    /// The pronunciation guide (the prep sheet), as the Mac's: terms A to Z with how to say them,
+    /// confirmed ones marked, origin, first use and count, notes under them, dismissed ones
+    /// left out; the CSV in the book's order.
     [AvaloniaFact]
     public void WritesThePronunciationGuide()
     {
@@ -151,15 +152,18 @@ public class ExportTests
         doc.Change("Add Terms", p =>
         {
             p.Pronunciations.Clear();
-            p.Pronunciations.Add(new Pronunciation { Term = "Tresco", SayItAs = "TRESS-koh", Notes = "like the island", Confirmed = true, Occurrences = 3 });
+            p.Pronunciations.Add(new Pronunciation { Term = "Tresco", SayItAs = "TRESS-koh", Notes = "like the island", Confirmed = true, Occurrences = 3,
+                Origin = "Cornish", FirstParagraphID = p.Chapters[0].Paragraphs[0].Id });
             p.Pronunciations.Add(new Pronunciation { Term = "aldous", Notes = "ask the author" });
             p.Pronunciations.Add(new Pronunciation { Term = "Zennor", SayItAs = "ZEN-er", Dismissed = true });
         });
         var guide = Exporter.Build(new Exporter.Options { Kind = Exporter.Kind.Pronunciations }, doc).Select(p => p.PlainText).ToList();
-        Assert.Equal([doc.Project.Title, "Pronunciation Guide", "aldous  —", "ask the author", "Tresco  TRESS-koh  ✓ confirmed", "like the island"], guide);
+        var first = doc.Index.TitledReference(doc.Project.Chapters[0].Paragraphs[0].Id, doc.Project);
+        Assert.Equal([doc.Project.Title, "Pronunciation Guide", "aldous  —", "ask the author", "Tresco  TRESS-koh  ✓ confirmed",
+            $"Cornish · First used {first} · 3×", "like the island"], guide);
 
         var csv = Exporter.Csv(new Exporter.Options { Kind = Exporter.Kind.Pronunciations, Format = Exporter.Format.Csv }, doc);
-        Assert.Equal("Term,Say It As,Notes,Confirmed,Count\n\"Tresco\",\"TRESS-koh\",\"like the island\",yes,3\n\"aldous\",\"\",\"ask the author\",no,0", csv);
+        Assert.Equal($"Term,Say It As,Origin,Notes,Confirmed,Count,First Use\n\"Tresco\",\"TRESS-koh\",\"Cornish\",\"like the island\",yes,3,\"{first}\"\n\"aldous\",\"\",\"\",\"ask the author\",no,0,\"\"", csv);
 
         // File › Export… offers it to every book (Pronunciations is in every book type),
         // Narrator Scripts to narration (a project not asked yet shows both).

@@ -229,14 +229,20 @@ enum Snapshot {
                 document.tagging.debugStatus(nil, 0)
                 await shot("cast") { workspace.castPath = []; workspace.page = .cast }
                 if wants("color-picker"), let main = document.project.characters.first {
-                    let host = NSHostingController(rootView: ColorPickerGrid(selected: main.colorHex, automatic: main.colorIsAutomatic) { _ in })
+                  for tab in ColorPickerGrid.Tab.allCases {
+                    ReadingStyle.store.set(tab.rawValue, forKey: "colors.tab")
+                    let host = NSHostingController(rootView: ColorPickerGrid(selected: main.colorHex, automatic: main.colorIsAutomatic,
+                                                                          others: document.project.characters.dropFirst().map { ($0.name, $0.colorHex) }) { _ in })
                     let w = NSWindow(contentViewController: host)
                     w.isReleasedWhenClosed = false
                     w.styleMask = [.titled]
+                    w.center()
                     w.makeKeyAndOrderFront(nil)
                     try? await Task.sleep(for: .seconds(1))
-                    capture(w, "\(dir)/color-picker-\(mode).png")
+                    capture(w, "\(dir)/color-picker-\(tab.rawValue.lowercased())-\(mode).png")
                     w.close()
+                  }
+                  ReadingStyle.store.removeObject(forKey: "colors.tab")
                 }
                 await shot("analyze-again") { workspace.castPath = []; workspace.page = .cast; workspace.askAnalyzeCastAgain = true }
                 workspace.askAnalyzeCastAgain = false
@@ -303,9 +309,47 @@ enum Snapshot {
                 let beforeCopy = document.project
                 document.change("Snapshot", undoManager: nil) {
                     $0.computerPronunciations = [ListedPronunciation(term: "Tregarthen", sayItAs: "treh-GAR-then", list: "another-computer")]
+                    // Unfamiliar Words: one word still to learn (underlined), one the AI looked up.
+                    for i in $0.pronunciations.indices {
+                        switch $0.pronunciations[i].term {
+                        case "Aelwyn": $0.pronunciations[i].origin = "Welsh"
+                        case "Kerensa": $0.pronunciations[i].sayItAs = ""; $0.pronunciations[i].origin = "Cornish"
+                        default: break
+                        }
+                    }
                 }
                 await shot("pronunciations", settle: 1.5) { workspace.page = .pronunciations }
+                await shot("manuscript-unfamiliar") {
+                    workspace.page = .manuscript
+                    if let k = document.project.pronunciations.first(where: { $0.term == "Kerensa" }), let pid = k.firstParagraphID {
+                        workspace.show(paragraph: pid)
+                    }
+                }
                 document.change("Restore", undoManager: nil) { $0 = beforeCopy }
+                // Allow Editing: the lock in the toolbar, the paragraph editor and Text Edits.
+                if let para = document.project.chapters.first?.paragraphs.first(where: { $0.style == .body && $0.text.count > 80 }) {
+                    let beforeEdits = document.project
+                    workspace.editingAllowed = true
+                    document.editParagraph(para.id, to: para.text.replacingOccurrences(of: "The ", with: "The cold ", options: [], range: para.text.range(of: "The ")),
+                                           undoManager: nil)
+                    await shot("manuscript-editing") { workspace.page = .manuscript; workspace.show(paragraph: para.id) }
+                    await shot("text-edits") { workspace.showTextEdits = true }
+                    workspace.showTextEdits = false
+                    try? await Task.sleep(for: .seconds(0.5))
+                    if wants("paragraph-editor") {
+                        let host = NSHostingController(rootView: ParagraphEditor(document: document, paragraphID: para.id, undoManager: nil, close: {}))
+                        let w = NSWindow(contentViewController: host)
+                        w.isReleasedWhenClosed = false
+                        w.styleMask = [.titled]
+                        w.center()
+                        w.makeKeyAndOrderFront(nil)
+                        try? await Task.sleep(for: .seconds(1))
+                        capture(w, "\(dir)/paragraph-editor-\(mode).png")
+                        w.close()
+                    }
+                    workspace.editingAllowed = false
+                    document.change("Restore", undoManager: nil, textChanged: true) { $0 = beforeEdits }
+                }
                 await shot("teleprompter") {
                     workspace.page = .teleprompter
                     workspace.teleprompterParagraph = document.project.chapters.first?.paragraphs.dropFirst(1).first?.id

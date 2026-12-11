@@ -9,34 +9,53 @@ namespace InnerVoice.App;
 public static class SpellCheck
 {
     static readonly Dictionary<string, bool> Cache = new(StringComparer.Ordinal);
-    static object? checker;
+    static readonly Dictionary<string, object?> Checkers = new(StringComparer.OrdinalIgnoreCase);
+    static ISpellCheckerFactory? factory;
     static bool tried;
 
-    public static bool IsKnown(string word)
+    /// Test runs: a word list in place of Windows' dictionary (word, book language → known).
+    public static Func<string, string, bool>? Override { get; set; }
+
+    /// In the system's language (English when it has no dictionary), as Find Terms always did.
+    public static bool IsKnown(string word) => IsKnown(word, "");
+
+    /// In a book language ("en_GB", "fr_FR"), falling back to its base language ("fr") and
+    /// then English when Windows has no dictionary for it (the Mac's SpellCheck.isKnown(_:language:)).
+    public static bool IsKnown(string word, string language)
     {
         if (word.Length == 0) return true;
+        if (Override is { } o) return o(word, language);
         lock (Cache)
         {
-            if (Cache.TryGetValue(word, out var known)) return known;
-            known = OperatingSystem.IsWindows() && CheckWindows(word);
-            Cache[word] = known;
+            var key = language + "|" + word;
+            if (Cache.TryGetValue(key, out var known)) return known;
+            known = OperatingSystem.IsWindows() && CheckWindows(word, language);
+            Cache[key] = known;
             return known;
         }
     }
 
     [SupportedOSPlatform("windows")]
-    static bool CheckWindows(string word)
+    static bool CheckWindows(string word, string language)
     {
         try
         {
-            if (!tried)
+            if (!Checkers.TryGetValue(language, out var checker))
             {
-                tried = true;
-                var factory = (ISpellCheckerFactory)new SpellCheckerFactoryClass();
-                foreach (var lang in new[] { System.Globalization.CultureInfo.CurrentUICulture.Name, "en-US", "en-GB" })
+                if (!tried) { tried = true; factory = (ISpellCheckerFactory)new SpellCheckerFactoryClass(); }
+                checker = null;
+                if (factory is not null)
                 {
-                    if (factory.IsSupported(lang) != 0) { checker = factory.CreateSpellChecker(lang); break; }
+                    var tags = language.Length == 0
+                        ? new[] { System.Globalization.CultureInfo.CurrentUICulture.Name, "en-US", "en-GB" }
+                        : new[] { InnerVoice.Core.BookLanguages.SpellLanguage(language), InnerVoice.Core.BookLanguages.BaseLanguage(language), "en-US", "en-GB" };
+                    foreach (var lang in tags)
+                    {
+                        try { if (lang.Length > 0 && factory.IsSupported(lang) != 0) { checker = factory.CreateSpellChecker(lang); break; } }
+                        catch (COMException) { } // not a tag Windows knows: try the next
+                    }
                 }
+                Checkers[language] = checker;
             }
             if (checker is not ISpellChecker sc) return false;
             var errors = sc.Check(word);

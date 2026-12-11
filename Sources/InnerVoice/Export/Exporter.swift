@@ -23,7 +23,7 @@ enum Exporter {
             case .narratorScript: "One narrator's lines, each with the cue line before it, and their characters' summaries."
             case .manuscript: "The whole book with colors and initials, and a character key. For printing or reading on an iPad."
             case .cast: "Every character with their summary, voice notes, narrator and line counts."
-            case .pronunciations: "Every term with how to say it and your notes."
+            case .pronunciations: "Every term with how to say it, where it comes from, where it’s first used and your notes. A prep sheet for the booth."
             case .profiles: "Every character’s physical description, changes during the story, continuity to check, and summary. For the author."
             }
         }
@@ -164,6 +164,9 @@ enum Exporter {
                 if p.confirmed { s.append(NSAttributedString(string: "  ✓ confirmed", attributes: [.font: small, .foregroundColor: gray])) }
                 s.append(NSAttributedString(string: "\n"))
                 out.append(s)
+                let where_ = p.firstParagraphID.map { "First used \(index.titledReference($0, in: project))" }
+                let about = [p.origin, where_, p.occurrences > 0 ? "\(p.occurrences)×" : nil].compactMap { $0 }.joined(separator: " · ")
+                if !about.isEmpty { out.append(text(about, small, color: gray, spacing: 2, indent: 12)) }
                 if !p.notes.isEmpty { out.append(text(p.notes, small, color: gray, spacing: 8, indent: 12)) }
             }
         case .profiles:
@@ -261,9 +264,10 @@ enum Exporter {
         let project = document.project
         switch o.kind {
         case .pronunciations:
-            var rows = ["Term,Say It As,Notes,Confirmed,Count"]
+            var rows = ["Term,Say It As,Origin,Notes,Confirmed,Count,First Use"]
             for p in project.pronunciations where !p.dismissed {
-                rows.append([q(p.term), q(p.sayItAs), q(p.notes), p.confirmed ? "yes" : "no", "\(p.occurrences)"].joined(separator: ","))
+                let first = p.firstParagraphID.map { document.index.titledReference($0, in: project) } ?? ""
+                rows.append([q(p.term), q(p.sayItAs), q(p.origin ?? ""), q(p.notes), p.confirmed ? "yes" : "no", "\(p.occurrences)", q(first)].joined(separator: ","))
             }
             return rows.joined(separator: "\n")
         default:
@@ -285,6 +289,8 @@ enum Exporter {
 struct ExportSheet: View {
     @ObservedObject var document: InnerVoiceDocument
     @Binding var isPresented: Bool
+    /// Start on this kind (the Pronunciations page's Export Prep Sheet).
+    var preset: Exporter.Kind? = nil
     @Environment(\.undoManager) private var undoManager
     @State private var options = Exporter.Options()
     @State private var newNarrator = ""
@@ -298,6 +304,7 @@ struct ExportSheet: View {
             }
             .pickerStyle(.radioGroup)
             .onAppear {
+                if let preset { options.kind = preset }
                 // Narrator Scripts belong to narration projects.
                 if !document.project.showsNarrationTools, options.kind == .narratorScript { options.kind = .manuscript }
                 if !document.project.showsPronunciations, options.kind == .pronunciations { options.kind = .narratorScript }

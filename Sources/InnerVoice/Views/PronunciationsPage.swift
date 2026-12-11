@@ -49,6 +49,9 @@ struct PronunciationsPage: View {
         case .all: all = bookRows + computerRows.filter { $0.kind == .computer || $0.kind == .bookCopy }
         case .book: all = bookRows
         case .computer: all = computerRows
+        case .unfamiliar:
+            let marked = Set(UnfamiliarWords.marked(in: document.project).map(\.id))
+            all = bookRows.filter { $0.book.map { $0.origin != nil || marked.contains($0.id) } ?? false }
         }
         guard !search.isEmpty else { return all }
         return all.filter { $0.term.localizedCaseInsensitiveContains(search) || $0.sayItAs.localizedCaseInsensitiveContains(search) }
@@ -64,6 +67,8 @@ struct PronunciationsPage: View {
                 } actions: {
                     Button("Add Term") { add() }
                     Button("Find Terms") { refresh() }
+                    Button("Find Unfamiliar Words") { document.tagging.findUnfamiliarWords(undoManager: undoManager) }
+                        .disabled(document.project.settings.unfamiliarMode == .off)
                 }
             } else {
                 table.safeAreaInset(edge: .top, spacing: 0) {
@@ -121,6 +126,7 @@ struct PronunciationsPage: View {
                     Text("All").tag(PronunciationFilter.all)
                     Text("This Book (\(document.project.pronunciations.filter { !$0.dismissed }.count))").tag(PronunciationFilter.book)
                     Text("This Mac (\(computer.list.entries.count))").tag(PronunciationFilter.computer)
+                    Text("Unfamiliar").tag(PronunciationFilter.unfamiliar)
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
@@ -141,9 +147,42 @@ struct PronunciationsPage: View {
                     .help("Add, change, import or export This Mac’s pronunciations in Settings")
             }
             .controlSize(.small)
+            unfamiliarRow.controlSize(.small)
         }
         .padding(.horizontal, Space.lg)
         .padding(.vertical, Space.sm)
+    }
+
+    /// Unfamiliar Words: the book's language, how words are found, and the prep sheet.
+    private var unfamiliarRow: some View {
+        let settings = document.project.settings
+        return HStack(spacing: Space.md) {
+            Picker("Book Language", selection: Binding(
+                get: { settings.language },
+                set: { v in document.updateSettings("Change Book Language", undoManager: undoManager) { $0.bookLanguage = v } })) {
+                ForEach(BookLanguages.all, id: \.id) { Text($0.name).tag($0.id) }
+            }
+            .fixedSize()
+            .help("The language and region the book is written for. Words its dictionary doesn’t know are unfamiliar, and the AI judges what a listener there would know.")
+            Picker("Unfamiliar Words", selection: Binding(
+                get: { settings.unfamiliarMode },
+                set: { v in document.updateSettings("Change Unfamiliar Words", undoManager: undoManager) { $0.unfamiliarWords = v } })) {
+                ForEach(UnfamiliarWordsMode.allCases, id: \.self) { Text($0.title).tag($0) }
+            }
+            .fixedSize()
+            .help(settings.unfamiliarMode.detail + " Marked words get a dotted underline in the manuscript until they have a Say It As.")
+            Button("Find Unfamiliar Words", systemImage: "globe") { document.tagging.findUnfamiliarWords(undoManager: undoManager) }
+                .disabled(settings.unfamiliarMode == .off || document.tagging.isRunning || document.claude.isRunning)
+                .help(settings.unfamiliarMode == .ai
+                      ? "Find words the dictionary doesn’t know, then have the AI model keep the ones a listener wouldn’t know, with where each comes from and a suggested Say It As"
+                      : "Find words the dictionary for the book’s language doesn’t know")
+            Spacer(minLength: 0)
+            Button("Export Prep Sheet…", systemImage: "square.and.arrow.up") {
+                workspace.exportPreset = .pronunciations
+                workspace.showExport = true
+            }
+            .help("Export every term with how to say it, where it comes from and where it’s first used, as PDF, Word or CSV")
+        }
     }
 
     private func takeFocus() {
@@ -176,6 +215,22 @@ struct PronunciationsPage: View {
                 }
             }
             .width(min: 120, ideal: 160)
+            TableColumn("Origin") { row in
+                if let p = row.book {
+                    DraftTextField("—", text: Binding(
+                        get: { p.origin ?? "" },
+                        set: { v in
+                            let t = v.trimmingCharacters(in: .whitespaces)
+                            update(p.id, "Change Origin") { $0.origin = t.isEmpty ? nil : t }
+                        }))
+                        .textFieldStyle(.plain)
+                        .foregroundStyle(.secondary)
+                        .help("Where the word comes from (from the AI guess, or type your own)")
+                } else {
+                    Text("—").foregroundStyle(.tertiary)
+                }
+            }
+            .width(min: 70, ideal: 100)
             TableColumn("List") { row in PronunciationSourceTag(kind: row.kind) }
                 .width(min: 90, ideal: 120)
             TableColumn("Say It As") { row in
@@ -320,11 +375,12 @@ struct PronunciationsPage: View {
     }
 
     private func refresh() {
-        document.change("Find Terms", undoManager: undoManager) { PronunciationFinder.refresh(&$0, isKnownWord: SpellCheck.isKnown) }
+        let language = document.project.settings.language
+        document.change("Find Terms", undoManager: undoManager) { PronunciationFinder.refresh(&$0) { SpellCheck.isKnown($0, language: language) } }
     }
 }
 
-enum PronunciationFilter: Hashable { case all, book, computer }
+enum PronunciationFilter: Hashable { case all, book, computer, unfamiliar }
 
 /// A row on the Pronunciations page: one of the book's entries, or one of This Mac's.
 struct PronunciationRow: Identifiable {

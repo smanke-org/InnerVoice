@@ -100,6 +100,13 @@ public sealed class AppSettings
     public Dictionary<string, InnerVoice.Core.Speech.ExportSpeed> ExportSpeedByEngine { get; set; } = new();
     public double WindowWidth { get; set; } = 1280;
     public double WindowHeight { get; set; } = 820;
+    /// The color chooser's last tab (Palette, Wheel, Honeycomb, Basic), like the Mac's colors.tab.
+    public string ColorTab { get; set; } = "Palette";
+    /// Custom Colors (#RRGGBB, newest first, at most 16), on every book; the Mac's colors.custom.
+    public List<string> CustomColors { get; set; } = [];
+    /// Settings › Manuscript › Open manuscripts with editing allowed (off: every window opens
+    /// locked); the Mac's manuscript.openUnlocked.
+    public bool OpenManuscriptsUnlocked { get; set; }
 
     public const double MinReadingSize = 12, MaxReadingSize = 26;
 

@@ -113,6 +113,11 @@ public sealed partial class SettingsWindow : Window
         pane.Children.Add(Choice("Margin shows", s.MarginNames, [("Initials", MarginNames.Initials), ("First name", MarginNames.FirstName), ("Full name", MarginNames.FullName)],
             v => AppSettings.Update(x => x.MarginNames = v)));
         pane.Children.Add(Choice("Steps bar", s.StepsHidden, [("Shown", false), ("Hidden", true)], v => AppSettings.Update(x => x.StepsHidden = v)));
+        pane.Children.Add(Ui.Headline("Editing"));
+        var unlocked = new CheckBox { Content = "Open manuscripts with editing allowed", IsChecked = s.OpenManuscriptsUnlocked };
+        unlocked.IsCheckedChanged += (_, _) => AppSettings.Update(x => x.OpenManuscriptsUnlocked = unlocked.IsChecked == true);
+        pane.Children.Add(unlocked);
+        pane.Children.Add(Ui.Caption("Off: each manuscript opens read-only, so a stray key can’t change it. Click Allow Editing in the toolbar to fix a typo.", TextWrapping.Wrap));
         return pane;
     }
 

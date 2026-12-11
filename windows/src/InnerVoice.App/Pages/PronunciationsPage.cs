@@ -21,7 +21,7 @@ using InnerVoice.Core;
 
 namespace InnerVoice.App.Pages;
 
-public enum PronunciationFilter { All, Book, Computer }
+public enum PronunciationFilter { All, Book, Computer, Unfamiliar }
 
 /// A row on the Pronunciations page: one of the book's entries, or one of This PC's.
 public sealed record PronunciationRow(Guid Id, PronunciationRow.Source Kind, Pronunciation? Book, ListedPronunciation? Listed)
@@ -58,12 +58,12 @@ public sealed record PronunciationRow(Guid Id, PronunciationRow.Source Kind, Pro
     };
 }
 
-public sealed class PronunciationsPage : Page
+public sealed partial class PronunciationsPage : Page
 {
     public override PageKind Kind => PageKind.Pronunciations;
 
     /// Term, List, Say It As (with the play button), Notes, Count, Match Case, Confirmed.
-    const string Columns = "1.5*,130,1.8*,2*,50,84,78";
+    const string Columns = "1.5*,100,130,1.8*,2*,50,84,78";
     public const string TwoLists = "This Book’s entries are saved in the book. This PC’s are used by every book on this PC. When both have a word, this book’s wins.";
 
     readonly TextBox search = new() { PlaceholderText = "Find a term", Width = 170 };
@@ -94,7 +94,7 @@ public sealed class PronunciationsPage : Page
             Ui.Button("Add Term", Add, tip: "Add a term to the guide"),
             suggest);
 
-        filterButtons = [new ToggleButton(), new ToggleButton(), new ToggleButton()];
+        filterButtons = [new ToggleButton(), new ToggleButton(), new ToggleButton(), new ToggleButton()];
         for (int i = 0; i < filterButtons.Length; i++)
         {
             var f = (PronunciationFilter)i;
@@ -213,12 +213,20 @@ public sealed class PronunciationsPage : Page
         return rows;
     }
 
+    /// Unfamiliar: the book's entries the AI gave an origin, or still marked (no Say It As yet).
+    List<PronunciationRow> UnfamiliarRows()
+    {
+        var marked = UnfamiliarWords.Marked(Document.Project).Select(p => p.Id).ToHashSet();
+        return BookRows().Where(r => r.Book is { } b && (b.Origin is not null || marked.Contains(b.Id))).ToList();
+    }
+
     List<PronunciationRow> AllRows()
     {
         var all = filter switch
         {
             PronunciationFilter.Book => BookRows(),
             PronunciationFilter.Computer => ComputerRows(),
+            PronunciationFilter.Unfamiliar => UnfamiliarRows(),
             _ => [.. BookRows(), .. ComputerRows().Where(r => r.Kind is PronunciationRow.Source.Computer or PronunciationRow.Source.BookCopy)],
         };
         var q = (search.Text ?? "").Trim();
@@ -254,7 +262,9 @@ public sealed class PronunciationsPage : Page
         }
         if (Document.Project.Pronunciations.Count == 0 && Computer.List.Entries.Count == 0 && (search.Text ?? "").Trim().Length == 0)
         {
-            var actions = Ui.Row(Look.Sm, Ui.Button("Add Term", Add), Ui.Button("Find Terms", FindTerms));
+            var findUnfamiliar = Ui.Button("Find Unfamiliar Words", () => _ = FindUnfamiliar());
+            findUnfamiliar.IsEnabled = Document.Project.Settings.UnfamiliarMode != UnfamiliarWordsMode.Off;
+            var actions = Ui.Row(Look.Sm, Ui.Button("Add Term", Add), Ui.Button("Find Terms", FindTerms), findUnfamiliar);
             Content = Ui.Empty("No Pronunciations",
                 "When an AI voice says a word wrong, add it here with a spelling of how it should sound. Every voice uses it from then on. InnerVoice also lists names, places and made-up words it finds.",
                 actions);
@@ -278,13 +288,14 @@ public sealed class PronunciationsPage : Page
         explainer.Text = project.ShowsVoices
             ? "Type how a word should sound in Say It As, with capitals for the stressed part (BAR-nuh-bee), and every voice says it that way. One entry also covers plurals and possessives, like Barnaby's. Click the play button to hear it."
             : "Keep how each name and unusual word is said, with capitals for the stressed part (BAR-nuh-bee). Click the play button to hear it.";
-        string[] titles = ["All", $"This Book ({project.Pronunciations.Count(p => !p.Dismissed)})", $"This PC ({Computer.List.Entries.Count})"];
+        string[] titles = ["All", $"This Book ({project.Pronunciations.Count(p => !p.Dismissed)})", $"This PC ({Computer.List.Entries.Count})", "Unfamiliar"];
         for (int i = 0; i < filterButtons.Length; i++)
         {
             filterButtons[i].Content = titles[i];
             filterButtons[i].IsChecked = (int)filter == i;
         }
         useComputer.IsChecked = project.Settings.UsesComputerPronunciations;
+        UpdateUnfamiliar();
         addBook.IsEnabled = PronunciationLists.BookEntries(project).Count > 0;
     }
 
@@ -310,13 +321,13 @@ public sealed class PronunciationsPage : Page
             Padding = new Thickness(Look.Lg, Look.Sm),
             Child = Ui.Column(Look.Sm,
                 Ui.Column(2, heading, explainer, Ui.Text(TwoLists, 13, brush: Look.Brush(Look.SecondaryInk), wrap: TextWrapping.Wrap, maxLines: 2)),
-                controls),
+                controls, UnfamiliarRow()),
         };
         DockPanel.SetDock(header, Dock.Top);
         dock.Children.Add(header);
 
         var columns = new Grid { ColumnDefinitions = new ColumnDefinitions(Columns), ColumnSpacing = Look.Sm, Margin = new Thickness(Look.Lg, Look.Sm, Look.Lg, Look.Xs) };
-        string[] titles = ["Term", "List", "Say It As", "Notes", "Count", "Match Case", "Confirmed"];
+        string[] titles = ["Term", "Origin", "List", "Say It As", "Notes", "Count", "Match Case", "Confirmed"];
         for (int i = 0; i < titles.Length; i++)
         {
             var t = Ui.Caption(titles[i]);
@@ -338,7 +349,7 @@ public sealed class PronunciationsPage : Page
         tag.VerticalAlignment = VerticalAlignment.Center;
         if (r.Kind == PronunciationRow.Source.Book) tag.Foreground = Look.Brush(Look.Accent);
         ToolTip.SetTip(tag, tagHelp);
-        Grid.SetColumn(tag, 1);
+        Grid.SetColumn(tag, 2);
         row.Children.Add(tag);
         return r.Book is { } p ? BookRow(row, p) : ListedRow(row, r);
     }
@@ -350,6 +361,16 @@ public sealed class PronunciationsPage : Page
         var term = Field(p.Term, "Term", v => Update(id, "Edit Pronunciation", x => x.Term = v));
         term.FontWeight = FontWeight.Medium;
         row.Children.Add(term);
+
+        var origin = Field(p.Origin ?? "", "—", v =>
+        {
+            var t = v.Trim();
+            Update(id, "Change Origin", x => x.Origin = t.Length == 0 ? null : t);
+        });
+        origin.Foreground = Look.Brush(Look.SecondaryInk);
+        ToolTip.SetTip(origin, "Where the word comes from (from the AI guess, or type your own)");
+        Grid.SetColumn(origin, 1);
+        row.Children.Add(origin);
 
         var say = Field(p.SayItAs, "e.g. BAR-nuh-bee", v => Update(id, "Edit Pronunciation", x => x.SayItAs = v));
         var sayCell = new DockPanel();
@@ -363,22 +384,22 @@ public sealed class PronunciationsPage : Page
             Audition.Hear(heard, Document);
         }));
         sayCell.Children.Add(say);
-        Grid.SetColumn(sayCell, 2);
+        Grid.SetColumn(sayCell, 3);
         row.Children.Add(sayCell);
 
         var notes = Field(p.Notes, "Origin, stress, source", v => Update(id, "Edit Pronunciation", x => x.Notes = v));
         notes.Foreground = Look.Brush(Look.SecondaryInk);
-        Grid.SetColumn(notes, 3);
+        Grid.SetColumn(notes, 4);
         row.Children.Add(notes);
 
         var count = Ui.Caption(p.Occurrences > 0 ? $"{p.Occurrences}" : "—");
         count.VerticalAlignment = VerticalAlignment.Center;
-        Grid.SetColumn(count, 4);
+        Grid.SetColumn(count, 5);
         row.Children.Add(count);
 
         var matchCase = Check(p.MatchCase, "Only when the capitals match, so \"Will\" the name doesn't change \"will\"", "Match Case",
             on => Update(id, "Match Case", x => x.MatchCase = on));
-        Grid.SetColumn(matchCase, 5);
+        Grid.SetColumn(matchCase, 6);
         row.Children.Add(matchCase);
 
         var confirmed = Check(p.Confirmed, "Checked with the author or rights holder", "Confirmed", on =>
@@ -386,7 +407,7 @@ public sealed class PronunciationsPage : Page
             if (on && Document.Project.Pronunciations.FirstOrDefault(x => x.Id == id) is { Confirmed: false }) Activity.Record(ActivityKey.Pronunciations);
             Update(id, "Confirm Pronunciation", x => x.Confirmed = on);
         });
-        Grid.SetColumn(confirmed, 6);
+        Grid.SetColumn(confirmed, 7);
         row.Children.Add(confirmed);
 
         if (p.Dismissed) row.Opacity = 0.6;
@@ -401,6 +422,11 @@ public sealed class PronunciationsPage : Page
         var ink = Look.Brush(r.IsUsed ? Look.Ink : Look.SecondaryInk);
         var term = Ui.Text(r.Term, 13, FontWeight.Medium, ink);
         term.VerticalAlignment = VerticalAlignment.Center;
+        var noOrigin = Ui.Caption("—");
+        noOrigin.Opacity = 0.5;
+        noOrigin.VerticalAlignment = VerticalAlignment.Center;
+        Grid.SetColumn(noOrigin, 1);
+        row.Children.Add(noOrigin);
         term.Margin = new Thickness(Look.Sm, 0, 0, 0);
         if (r.Kind == PronunciationRow.Source.Replaced) term.TextDecorations = TextDecorations.Strikethrough;
         row.Children.Add(term);
@@ -412,23 +438,23 @@ public sealed class PronunciationsPage : Page
         say.VerticalAlignment = VerticalAlignment.Center;
         say.Margin = new Thickness(Look.Sm, 0, 0, 0);
         sayCell.Children.Add(say);
-        Grid.SetColumn(sayCell, 2);
+        Grid.SetColumn(sayCell, 3);
         row.Children.Add(sayCell);
 
         var notes = Ui.Text(r.Notes, 13, brush: Look.Brush(Look.SecondaryInk), maxLines: 1);
         notes.VerticalAlignment = VerticalAlignment.Center;
         notes.Margin = new Thickness(Look.Sm, 0, 0, 0);
-        Grid.SetColumn(notes, 3);
+        Grid.SetColumn(notes, 4);
         row.Children.Add(notes);
 
         var count = Ui.Caption("—");
         count.VerticalAlignment = VerticalAlignment.Center;
-        Grid.SetColumn(count, 4);
+        Grid.SetColumn(count, 5);
         row.Children.Add(count);
 
         var matchCase = new CheckBox { IsChecked = r.MatchCase, IsEnabled = false, Focusable = false, VerticalAlignment = VerticalAlignment.Center };
         Avalonia.Automation.AutomationProperties.SetName(matchCase, "Match Case");
-        Grid.SetColumn(matchCase, 5);
+        Grid.SetColumn(matchCase, 6);
         row.Children.Add(matchCase);
         ToolTip.SetTip(row, r.Kind == PronunciationRow.Source.BookCopy
             ? "Right-click to add it to This PC’s list"
@@ -588,7 +614,11 @@ public sealed class PronunciationsPage : Page
         if (Rows.FirstOrDefault(r => r.Id == p.Id) is { } item) list.ScrollIntoView(item);
     }
 
-    void FindTerms() => Document.Change("Find Terms", p => PronunciationFinder.Refresh(p, SpellCheck.IsKnown));
+    void FindTerms()
+    {
+        var language = Document.Project.Settings.Language;
+        Document.Change("Find Terms", p => PronunciationFinder.Refresh(p, w => SpellCheck.IsKnown(w, language)));
+    }
 
     void SuggestSpellings()
     {

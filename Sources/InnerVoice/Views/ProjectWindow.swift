@@ -46,8 +46,12 @@ struct ProjectWindow: View {
                 }
             }
         }
+        .sheet(isPresented: $workspace.showTextEdits) {
+            TextEditsSheet(document: document, workspace: workspace)
+        }
         .sheet(isPresented: $workspace.showExport) {
-            ExportSheet(document: document, isPresented: $workspace.showExport)
+            ExportSheet(document: document, isPresented: $workspace.showExport, preset: workspace.exportPreset)
+                .onDisappear { workspace.exportPreset = nil }
         }
         .sheet(isPresented: $workspace.showAudioExport) {
             AudioExportSheet(document: document, workspace: workspace, isPresented: $workspace.showAudioExport)
@@ -236,6 +240,9 @@ struct ProjectWindow: View {
                 Button("Find", systemImage: "magnifyingglass") { workspace.findRequest = UUID() }
                     .help("Find words in the manuscript (⇧⌘F)")
             }
+            ToolbarItem {
+                TextLockButtons(document: document, workspace: workspace)
+            }
             ToolbarSpacer(.fixed)
             ToolbarItemGroup {
                 let needs = document.project.linesNeedingYou
@@ -384,9 +391,16 @@ enum Importer {
 
 enum SpellCheck {
     /// The system dictionary, for finding unusual words.
-    static func isKnown(_ word: String) -> Bool {
+    static func isKnown(_ word: String) -> Bool { isKnown(word, language: "en") }
+
+    /// In a book language ("en_GB", "fr_FR"), falling back to its base language ("fr") when
+    /// the Mac has no dictionary for the region.
+    static func isKnown(_ word: String, language: String) -> Bool {
         let checker = NSSpellChecker.shared
-        let range = checker.checkSpelling(of: word, startingAt: 0, language: "en", wrap: false, inSpellDocumentWithTag: 0, wordCount: nil)
+        let available = Set(checker.availableLanguages)
+        let lang = available.contains(language) ? language
+            : available.contains(BookLanguages.baseLanguage(language)) ? BookLanguages.baseLanguage(language) : "en"
+        let range = checker.checkSpelling(of: word, startingAt: 0, language: lang, wrap: false, inSpellDocumentWithTag: 0, wordCount: nil)
         return range.location == NSNotFound
     }
 }

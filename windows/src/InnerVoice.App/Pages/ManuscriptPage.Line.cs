@@ -93,6 +93,16 @@ public sealed partial class ManuscriptPage
 
     void OnContext(Line? line, Paragraph? paragraph, Point point)
     {
+        if (ContextMenuFor(line, paragraph, point) is not { } menu) return;
+        var anchor = AnchorAt(new Rect(point, new Size(1, 1)));
+        menu.Closed += (_, _) => RemoveAnchor(anchor);
+        menu.Open(anchor);
+    }
+
+    /// The right-click menu for a point in the manuscript (null when it would be empty).
+    /// Public for tests.
+    public ContextMenu? ContextMenuFor(Line? line, Paragraph? paragraph, Point point)
+    {
         var menu = new ContextMenu();
         var selection = Canvas.SelectedText();
         // Play from Here leads the menu when the book has voices: at the clicked line (or the
@@ -173,19 +183,40 @@ public sealed partial class ManuscriptPage
                         });
                     }));
             }
-            menu.Items.Add(new Separator());
-            menu.Items.Add(Item("Delete Text…", () => _ = DeleteSelection(), "Delete"));
         }
         if (menu.Items.Count == lead && paragraph is not null && Document.Project.ShowsNarrationTools)
         {
             var pid = paragraph.Id;
             menu.Items.Add(Item("Open Teleprompter Here", () => { Workspace.TeleprompterParagraph = pid; Workspace.Go(PageKind.Teleprompter); }));
         }
+        // Allow Editing: Edit Paragraph… and Delete Text while unlocked; the way to unlock while locked.
+        if (menu.Items.Count > lead) menu.Items.Add(new Separator());
+        if (Workspace.EditingAllowed)
+        {
+            var editable = paragraph ?? (line is not null ? Document.Project.Paragraph(line.ParagraphID, Document.Index) : null);
+            if (editable is { Style: not (ParagraphStyle.Heading or ParagraphStyle.SceneBreak) })
+            {
+                var eid = editable.Id;
+                menu.Items.Add(Item("Edit Paragraph…", () => _ = EditParagraph(eid)));
+            }
+            if (selection.Count > 0) menu.Items.Add(Item("Delete Text…", () => _ = DeleteSelection(), "Delete"));
+        }
+        else menu.Items.Add(Item("Allow Editing", () => Workspace.EditingAllowed = true, "Ctrl+Alt+E"));
+        if (menu.Items.Count > 0 && menu.Items[^1] is Separator) menu.Items.RemoveAt(menu.Items.Count - 1);
         // Teach the AI voices a word: the one clicked, or a selection of up to three words.
         if (Document.Project.ShowsPronunciations && PronunciationWord(point, selection) is { } fix)
         {
             if (menu.Items.Count > lead) menu.Items.Add(new Separator());
             menu.Items.Add(Item($"Fix Pronunciation of “{fix.Word}”…", () => FixPronunciation(fix.Word, fix.Paragraph)));
+            // Hear the word alone in the narrator's voice, with its Say It As (the Mac's Hear).
+            var entry = Document.Project.Pronunciations.FirstOrDefault(x => string.Equals(x.Term, fix.Word, StringComparison.OrdinalIgnoreCase));
+            if (Document.Project.ShowsVoices || Document.Project.ShowsNarrationTools)
+            {
+                var heard = entry?.Copy() ?? new Pronunciation { Term = fix.Word };
+                menu.Items.Add(Item($"Hear “{fix.Word}”", () => InnerVoice.App.Speech.Audition.Hear(heard, Document, wordOnly: true)));
+            }
+            if (entry?.Origin is { } origin)
+                menu.Items.Add(new MenuItem { Header = entry.SayItAs.Length == 0 ? origin : $"{entry.SayItAs} · {origin}", IsEnabled = false });
         }
         // "Previously…": the chapter's recap, for every chapter after the first (or one that has one).
         var recapParagraph = line?.ParagraphID ?? paragraph?.Id;
@@ -197,10 +228,8 @@ public sealed partial class ManuscriptPage
             menu.Items.Add(Item("Chapter Recap…", () => _ = EditRecap(chapterIndex)));
         }
         if (menu.Items.Count == lead && lead > 0 && menu.Items[^1] is Separator) menu.Items.RemoveAt(lead - 1);
-        if (menu.Items.Count == 0) return;
-        var anchor = AnchorAt(new Rect(point, new Size(1, 1)));
-        menu.Closed += (_, _) => RemoveAnchor(anchor);
-        menu.Open(anchor);
+        while (menu.Items.Count > 0 && menu.Items[^1] is Separator) menu.Items.RemoveAt(menu.Items.Count - 1);
+        return menu.Items.Count == 0 ? null : menu;
     }
 
     /// How ElevenLabs performs the lines beyond their tone, sent as an audio tag (ElevenLabs
@@ -282,10 +311,11 @@ public sealed partial class ManuscriptPage
 
     /// Deletes the selected text from the project's copy of the book: paragraph cuts, whole
     /// chapters (heading and all), and heading cuts.
-    async Task DeleteSelection()
+    public async Task DeleteSelection()
     {
         var selection = Canvas.SelectedText();
         if (selection.Count == 0) return;
+        if (!Workspace.EditingAllowed) { SayLocked(); return; }
         var p = Document.Project;
         var cuts = new Dictionary<Guid, List<TextSpan>>();
         var headings = new Dictionary<Guid, TextSpan>();

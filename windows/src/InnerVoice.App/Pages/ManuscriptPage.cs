@@ -75,6 +75,7 @@ public sealed partial class ManuscriptPage : Page
         findBar.Child = Ui.Row(Look.Sm, findBox, findCount, prev, next, close);
         var find = Ui.Button("Find", () => FocusFind(), tip: "Find in the manuscript (Ctrl+F)");
         toolbar = Ui.Row(Look.Sm, styleBox, initials, smaller, larger, find);
+        AddEditingButtons();
 
         Canvas.LineClicked += OnLineClicked;
         Canvas.ContextRequestedAt += OnContext;
@@ -113,6 +114,7 @@ public sealed partial class ManuscriptPage : Page
         initials.IsChecked = Document.Project.Settings.ShowInitials;
         updating = false;
         UpdateBanner();
+        UpdateEditing();
         if (textChanged) UpdateSearch();
     }
 

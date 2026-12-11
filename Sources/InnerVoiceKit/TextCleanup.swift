@@ -302,6 +302,20 @@ public enum TextCleanup {
             }
             out.append(line)
         }
+        // Lines whose words changed too much to match ("“khat?”" fixed to "“What?”"): when as
+        // many old lines are left as new ones, they pair up in order.
+        let leftOld = old.filter { !used.contains($0.id) }.sorted { $0.range.location < $1.range.location }
+        let leftNew = out.indices.filter { i in !old.contains { $0.id == out[i].id } }
+        if !leftOld.isEmpty, leftOld.count == leftNew.count {
+            for (ol, i) in zip(leftOld, leftNew) {
+                var line = ol
+                line.range = out[i].range
+                line.kind = out[i].kind
+                line.continuesPrevious = out[i].continuesPrevious
+                out[i] = line
+                used.insert(ol.id)
+            }
+        }
         if old.contains(where: { $0.source == .user && !used.contains($0.id) }) { return nil }
         return out
     }

@@ -38,6 +38,7 @@ public enum ManuscriptImporter {
         var bookTitle = title
         var author = ""
         var fromTOC: [Chapter]?
+        var check: SourceCheck?
         switch ext {
         case "txt", "text": blocks = try PlainTextReader.read(url, markdown: false)
         case "md", "markdown": blocks = try PlainTextReader.read(url, markdown: true)
@@ -49,7 +50,7 @@ public enum ManuscriptImporter {
             if !epub.title.isEmpty { bookTitle = epub.title }
             author = epub.author
             fromTOC = epub.chapters
-        case "pdf": blocks = try PDFReader.read(url)
+        case "pdf": blocks = try PDFReader.read(url, check: &check)
         case "pages": blocks = try PagesReader.read(url)
         case "rtf": blocks = try AttributedReader.read(url, type: .rtf)
         case "rtfd": blocks = try AttributedReader.read(url, type: .rtfd)
@@ -59,7 +60,9 @@ public enum ManuscriptImporter {
         }
         let chapters = fromTOC ?? ChapterDetector.chapters(from: blocks, fallbackTitle: bookTitle)
         guard !chapters.isEmpty else { throw ImportError.noText(name) }
-        return ImportedBook(title: bookTitle, author: author, chapters: chapters)
+        var book = ImportedBook(title: bookTitle, author: author, chapters: chapters)
+        book.sourceCheck = check
+        return book
     }
 }
 

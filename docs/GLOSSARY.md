@@ -19,6 +19,16 @@ Calm, clear, encouraging. Talk to the narrator as "you". Say "click".
 | Color | A character's color in the manuscript | tag color, label |
 | Automatic (color) | The default: InnerVoice picks the color from the character's gender (masculine blues and greens, feminine pinks and purples, neutral warm colors) and keeps it up to date | auto, default color |
 | Highlight / Outline / Underline | The three ways a line can show its color | fill, border, rule |
+| Palette / Wheel / Honeycomb / Basic | The four pickers in a character's color popover | swatches, spectrum, hex grid |
+| Custom Colors | Colors the narrator saved in the color popover, for every book on this Mac | favorites, saved colors |
+| Suggest Distinct | The color popover's button that picks the color farthest from every other character's | random color, auto-pick |
+| Allow Editing / Lock Text | Unlocks or locks this window's manuscript; manuscripts open locked | edit mode, read-only mode, unlock |
+| Edit Paragraph… | Changing one paragraph's text while editing is allowed | rewrite, modify text |
+| Text Edits | The list of paragraphs the narrator changed, with Revert and Revert All | change log, history, revisions (Revisions is for revised manuscripts) |
+| Book Language | The language and region the book is written for, on the Pronunciations page | locale, dictionary language |
+| Unfamiliar Words | Off, Dictionary or AI Guess: how words a listener may not know are found and marked | foreign words, hard words |
+| Origin | Where an unfamiliar word comes from ("Swahili") | etymology, source language |
+| Prep sheet | The Pronunciation Guide export used to prepare for a session | cheat sheet, word list |
 | Who's Speaking? | A line the AI could not decide on, shown in red | unassigned, unknown, untagged |
 | Unsure | A line the AI or the rules tagged with a best guess but low confidence; red, with "Name?" in the margin | low confidence |
 | Best guess | The speaker an Unsure line probably has, for the narrator to confirm | suggestion, prediction |

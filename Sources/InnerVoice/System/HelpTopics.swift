@@ -115,6 +115,8 @@ enum HelpTopic: String, CaseIterable, Identifiable, Hashable {
             .text("Footnotes and endnotes aren't part of the narration: the notes are left out, and so are the little numbers and symbols in the text that link to them."),
             .heading("PDF"),
             .text("Running headers, footers and page numbers are left out, and paragraphs split across pages are joined again. Lines that a book spreads out to fill the width (with wide gaps between the letters) are read as ordinary words in their paragraph. A scanned PDF has pictures of pages and no text: export it with text from the app that made it, or run it through TextLens first."),
+            .text("Some PDFs carry the wrong letters for what's printed: the pages look right, but the text inside reads \"xhe\" for \"The\" or \"loo-ed\" for \"looked\". InnerVoice checks every page's text against the dictionary, and when a page's text looks damaged it reads that page from its image instead, on this Mac. The Manuscript then says how many pages it repaired: click Next Repaired Paragraph to check them with the page beside the text. Dashes can come out as hyphens on a repaired line."),
+            .text("For a book imported before this check, choose Book › Check Text Against PDF…. InnerVoice reads the original PDF again and lists each paragraph that reads differently, with the page to compare. Keep the fixes you want; speakers and tones stay with their lines. Book › Show Original PDF opens the PDF beside the manuscript at any time."),
             .tip("InnerVoice keeps its own copy of the manuscript in the project, so moving or changing the original file doesn't change your project. To bring in a new draft, see Revised Manuscripts."),
         ]
 
@@ -153,8 +155,12 @@ enum HelpTopic: String, CaseIterable, Identifiable, Hashable {
             .text("Shift-click or ⌘-click to select several lines, or select all of one character's lines in a chapter, then assign them all at once."),
             .heading("Merge characters"),
             .text("When the same person turns up under two names, say Tom and Thomas, select both in Cast and choose Merge. Every line and fact moves to one character, and the other name becomes an alias."),
+            .heading("Allow Editing"),
+            .text("Every manuscript opens read-only, so a stray key can't change it. To fix a typo or a scanning mistake, click Allow Editing in the toolbar (or Book › Allow Editing, ⌥⌘E), then double-click a paragraph, or right-click it and choose Edit Paragraph…. Change the text and click Save. Speakers, tones and delivery stay with each line, and ⌘Z undoes it. The manuscript file you imported never changes."),
+            .text("A change that would lose a line you assigned yourself isn't saved: keep the words inside their quotation marks, or mark the line as narration first. Chapter titles are renamed in the sidebar."),
+            .text("Book › Text Edits… (or the button beside the lock) lists every paragraph you changed, before and after, newest first. Revert puts one back; Revert All puts them all back. Click Lock Text when you're done. To have manuscripts open unlocked, turn on Settings › Manuscript › Open manuscripts with editing allowed."),
             .heading("Delete text the narrator doesn't read"),
-            .text("Select an ISBN, a copyright page, or an ad for another book and press Delete (or right-click and choose Delete Text). It goes from the project and from every script and export; the manuscript file you imported never changes. Select a chapter's heading and all of its text to delete the whole chapter, or right-click a chapter in the sidebar and choose Delete Chapter. Front matter often comes in as a chapter heading: delete a heading on its own and its text joins the chapter before (the book's first text stays, under Opening). ⌘Z brings it back."),
+            .text("With editing allowed, select an ISBN, a copyright page, or an ad for another book and press Delete (or right-click and choose Delete Text). It goes from the project and from every script and export; the manuscript file you imported never changes. Select a chapter's heading and all of its text to delete the whole chapter, or right-click a chapter in the sidebar and choose Delete Chapter. Front matter often comes in as a chapter heading: delete a heading on its own and its text joins the chapter before (the book's first text stays, under Opening). ⌘Z brings it back."),
             .heading("Lines to review in each chapter"),
             .text("In the sidebar, \"2 to review\" beside a chapter means two of its lines still need you to confirm who says them. A checkmark means every line in the chapter has a speaker. The numbers beside the cast are how many lines each character speaks."),
             .tip("Once you've saved a project with a name, it saves itself every 30 seconds while it has changes, so you can keep working without stopping to save. A new project waits for your first File › Save."),
@@ -170,7 +176,9 @@ enum HelpTopic: String, CaseIterable, Identifiable, Hashable {
             .heading("Automatic colors"),
             .text("Colors start on Automatic: blues and greens for men, pinks and purples for women, and warm colors (amber, orange, gold) for anyone the book hasn't said yet. Main characters get the clearest colors. When Tag Speakers or Build Summaries learns more about someone (\"she said\", a title like Mrs., their summary), their color follows, and two characters share a color only when a family runs out."),
             .heading("Choose a color"),
-            .text("To choose a character's color yourself, open their page in Cast and click their picture. Pick any color, or Other… for one of your own. A color you choose stays until you choose Automatic again."),
+            .text("To choose a character's color yourself, open their page in Cast and click their picture. A color you choose stays until you choose Automatic again."),
+            .text("Four pickers give you any color: Palette (InnerVoice's colors by family), Wheel (hue around the wheel, stronger toward the edge, brightness on the slider), Honeycomb (lighter in the middle, with grays below) and Basic (rows of shades). Type an exact color as hex (#3B82F6), RGB or HSL and press Return. Colors other characters use have a dot, and the wheel shows them as small rings."),
+            .text("If a color is hard to tell apart from another character's, the picker says whose it looks like. Click Suggest Distinct for the color farthest from all the others. Click + under Custom Colors to keep a color for every book; right-click one to remove it."),
             .heading("Highlight, Outline or Underline"),
             .text("Highlight fills each line with its color; Outline draws a line around it; Underline draws a colored line under the words and keeps the page calmest. Choose in the toolbar or the View menu (⌥⌘H, ⌥⌘O, ⌥⌘U). Each project keeps its own choice."),
             .keys([
@@ -337,6 +345,10 @@ enum HelpTopic: String, CaseIterable, Identifiable, Hashable {
         case .pronunciations: [
             .text("AI voices guess how to say a word from its spelling, and names and made-up words often come out wrong. Pronunciations is where you correct them: what you type in Say It As is swapped in for the word before any voice speaks it, so every voice says it your way from then on. Audio you already exported doesn't change until you export again."),
             .text("InnerVoice also lists the names, places and unusual words it found, with how often each one appears. To fix a word while you read, right-click it in the Manuscript and choose Fix Pronunciation. Every book has it: in Narration Tools books it's your guide to how the names are said."),
+            .heading("Unfamiliar words"),
+            .text("A book set somewhere you've never been can be full of names, places and words in other languages. Choose the Book Language at the top of the page (the language and region the book is written for, like English (South Africa)), then click Find Unfamiliar Words. Every word that language's dictionary doesn't know is added, even one that appears just once."),
+            .text("Unfamiliar Words has three settings. AI Guess (the usual one) has the AI model look at each word in its sentence: words a listener would know are dismissed (Show Dismissed brings them back), and the rest get an Origin, like Swahili or Zulu place name, and a suggested Say It As for you to check. Dictionary only uses the dictionary, and nothing is sent anywhere. Off stops marking words in the manuscript."),
+            .text("Words that still need a Say It As have a dotted gray underline in the Manuscript. Right-click one and choose Hear to hear the narrator's voice say it, or Fix Pronunciation to type how it's said; the underline goes once it has a Say It As. The Unfamiliar button at the top of the list shows just these words. Click Export Prep Sheet… for a PDF, Word or CSV list with how to say each word, where it comes from and where it's first used."),
             .heading("This Book and This Mac"),
             .text("There are two lists. This Book's entries are saved in the book. This Mac's list is one list for every book on this Mac, for the names and words you say the same way everywhere. When both have a word, this book's entry wins. The All, This Book and This Mac buttons at the top of the page show either list or both; the List column says where each entry comes from."),
             .text("To put a book's entries in This Mac's list, click Add This Book's to This Mac… (or choose Book › Add This Book's Pronunciations to This Mac…). Right-click entries to add just those. If This Mac's list already says a word differently, you choose whether to keep This Mac's or use the book's. Right-click a This Mac word and choose Change for This Book Only to say it differently in this book alone."),
@@ -428,6 +440,8 @@ enum HelpTopic: String, CaseIterable, Identifiable, Hashable {
             .heading("Manuscript"),
             .keys([
                 ("⇧⌘F", "Find in Manuscript (⌘F in the manuscript; ⌘G and ⇧⌘G for next and previous)"),
+                ("⌥⌘E", "Allow Editing / Lock Text"),
+                ("Double-click", "Edit Paragraph…, while editing is allowed"),
                 ("⌘F on Cast or Voices", "Find a character: the field at the top of the page filters by name, notes or voice; Esc clears it"),
                 ("⌘↓", "Next Line That Needs You"),
                 ("⌘↑", "Previous Line That Needs You"),

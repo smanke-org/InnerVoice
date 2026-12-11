@@ -225,7 +225,10 @@ public sealed partial class ProjectWindow
             var text = Ui.Text(s.Message, 13, maxLines: 1);
             text.VerticalAlignment = VerticalAlignment.Center;
             var row = new DockPanel { Margin = new Thickness(Look.Lg, Look.Sm) };
-            var right = Ui.Row(Look.Md, bar, Ui.Button("Stop", r.Stop, tip: "Stop and keep what's done (Ctrl+.)"));
+            bool unfamiliar = s.Job == AIRunner.Job.Unfamiliar;
+            if (unfamiliar) ToolTip.SetTip(text, "Which words a listener wouldn’t know, where each comes from, and how to say it");
+            var right = Ui.Row(Look.Md, bar, Ui.Button("Stop", r.Stop,
+                tip: unfamiliar ? "Stop. Words looked up so far are kept. (Ctrl+.)" : "Stop and keep what's done (Ctrl+.)"));
             DockPanel.SetDock(right, Dock.Right);
             row.Children.Add(right);
             row.Children.Add(text);
@@ -238,7 +241,9 @@ public sealed partial class ProjectWindow
         else if (r.Finished is { } done)
         {
             aiHost.Child = Banner(done, Look.Recorded, () => { r.Finished = null; aiHost.Child = null; },
-                extra: Document.Project.LinesNeedingYou > 0 ? Ui.Button("Review", () => Workspace.Go(Pages.PageKind.Review)) : null);
+                extra: r.LastJob == AIRunner.Job.Unfamiliar
+                    ? Ui.Button("Show Unfamiliar Words", () => { r.Finished = null; aiHost.Child = null; ShowUnfamiliarWords(); })
+                    : Document.Project.LinesNeedingYou > 0 ? Ui.Button("Review", () => Workspace.Go(Pages.PageKind.Review)) : null);
         }
         else aiHost.Child = null;
         RefreshChrome();

@@ -53,6 +53,31 @@ public sealed class ManuscriptCanvas : Control
     /// A click (or right-click) on a name in the margin: the line it names and its rectangle.
     /// The name stands for its whole paragraph.
     public event Action<Line, Rect, KeyModifiers>? MarginNameClicked;
+    /// A double-click on a paragraph (Edit Paragraph… while editing is allowed).
+    public event Action<Paragraph>? ParagraphDoubleClicked;
+
+    // Unfamiliar Words: the marked terms' matcher, and each paragraph's ranges once drawn.
+    System.Text.RegularExpressions.Regex? unfamiliar;
+    bool unfamiliarStale = true;
+    readonly Dictionary<Guid, List<TextSpan>> unfamiliarRanges = [];
+
+    /// Where a paragraph's unfamiliar words are (the dotted gray underline).
+    public List<TextSpan> UnfamiliarRanges(Guid paragraphID)
+    {
+        if (unfamiliarStale)
+        {
+            unfamiliarStale = false;
+            unfamiliarRanges.Clear();
+            unfamiliar = document is null ? null : UnfamiliarWords.Matcher(UnfamiliarWords.Marked(document.Project).Select(p => p.Term));
+        }
+        if (unfamiliar is null || document is null) return [];
+        if (unfamiliarRanges.TryGetValue(paragraphID, out var known)) return known;
+        var text = byParagraph.TryGetValue(paragraphID, out var b) ? b.Text
+            : document.Project.Chapters.SelectMany(c => c.Paragraphs).FirstOrDefault(x => x.Id == paragraphID)?.Text ?? "";
+        var found = unfamiliar.Matches(text).Select(m => new TextSpan(m.Index, m.Length)).ToList();
+        unfamiliarRanges[paragraphID] = found;
+        return found;
+    }
 
     public ManuscriptCanvas()
     {
@@ -83,6 +108,7 @@ public sealed class ManuscriptCanvas : Control
     {
         // Lines and colors change often; paragraphs only when text was deleted or undone.
         SelectedLines.IntersectWith(document?.Project.Lines.Select(l => l.Id) ?? []);
+        unfamiliarStale = true;
         if (textChanged) Rebuild();
         else
         {
@@ -94,6 +120,7 @@ public sealed class ManuscriptCanvas : Control
     public void Rebuild()
     {
         needsLayout = true;
+        unfamiliarStale = true;
         InvalidateMeasure();
         InvalidateVisual();
     }
@@ -245,6 +272,7 @@ public sealed class ManuscriptCanvas : Control
             }
             if (b.IsHeading) DrawSelection(context, i, b, origin);
             b.Layout.Draw(context, origin);
+            if (b.Paragraph is { } marked) DrawUnfamiliar(context, b, marked, origin, dark);
             if (b.Paragraph is not null && (project.Settings.ShowInitials || b.Lines.Any(project.NeedsYou)))
                 DrawMarkers(context, project, b, origin, dark, drawnMarkers);
         }
@@ -323,6 +351,20 @@ public sealed class ManuscriptCanvas : Control
         LineKind.Written => underline ? new DashStyle([0.1 / width, 4.5 / width], 0) : new DashStyle([1.5 / width, 2.5 / width], 0),
         _ => null,
     };
+
+    /// A dotted gray underline under words Unfamiliar Words found (the Mac's drawUnfamiliar).
+    void DrawUnfamiliar(DrawingContext context, Block b, Paragraph para, Point origin, bool dark)
+    {
+        var ranges = UnfamiliarRanges(para.Id);
+        if (ranges.Count == 0) return;
+        var pen = new Pen(Look.Brush(Look.Gray.WithAlpha(dark ? 0.9 : 0.75)), 1.5, new DashStyle([0.1 / 1.5, 3 / 1.5], 0), PenLineCap.Round);
+        foreach (var range in ranges)
+            foreach (var r in RangeRects(b, range, origin))
+            {
+                double y = TextBox(r).Bottom + 1;
+                context.DrawLine(pen, new Point(r.Left + 1, y), new Point(r.Right - 1, y));
+            }
+    }
 
     void DrawSearchHits(DrawingContext context, Block b, Point origin)
     {
@@ -456,6 +498,7 @@ public sealed class ManuscriptCanvas : Control
     (int Block, int Pos)? anchor, focus;
     Point pressPoint;
     Line? pressedLine, pressedMargin;
+    bool ignoreRelease;
     bool dragging;
 
     /// The selected text, as ranges inside paragraphs and chapter headings, in book order.
@@ -475,6 +518,16 @@ public sealed class ManuscriptCanvas : Control
     }
 
     public bool HasSelection => SelectedText().Count > 0;
+
+    /// Selects `range` of a paragraph, as a drag across it would (for tests and the agent).
+    public void SelectRange(Guid paragraphID, TextSpan range)
+    {
+        int i = blocks.FindIndex(b => b.Paragraph?.Id == paragraphID);
+        if (i < 0) return;
+        anchor = (i, range.Location);
+        focus = (i, range.End);
+        InvalidateVisual();
+    }
 
     public void ClearSelection()
     {
@@ -523,6 +576,15 @@ public sealed class ManuscriptCanvas : Control
             return;
         }
         if (!props.IsLeftButtonPressed) return;
+        if (e.ClickCount == 2 && b?.Paragraph is { } doubled && ParagraphDoubleClicked is { } handler)
+        {
+            pressedLine = pressedMargin = null;
+            anchor = focus = null;
+            ignoreRelease = true;
+            handler(doubled);
+            e.Handled = true;
+            return;
+        }
         pressPoint = point;
         pressedLine = line;
         pressedMargin = margin;
@@ -564,6 +626,7 @@ public sealed class ManuscriptCanvas : Control
         base.OnPointerReleased(e);
         e.Pointer.Capture(null);
         if (e.InitialPressMouseButton != MouseButton.Left) return;
+        if (ignoreRelease) { ignoreRelease = false; return; }
         if (dragging) { dragging = false; return; }
         anchor = focus = null;
         var point = e.GetPosition(this);

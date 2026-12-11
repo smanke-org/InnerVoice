@@ -22,6 +22,9 @@ public struct Paragraph: Codable, Identifiable, Hashable, Sendable {
     public var style: Style
     /// Italic runs, used to find thoughts.
     public var italic: [TextSpan]
+    /// The PDF page this paragraph was partly read from by text recognition, because the
+    /// PDF's own text was damaged (`PDFSourceCheck`, 1-based). nil: read as stored.
+    public var repairedFromPage: Int?
 
     public init(id: UUID = UUID(), text: String, style: Style = .body, italic: [TextSpan] = []) {
         self.id = id
@@ -331,6 +334,9 @@ public struct Pronunciation: Codable, Identifiable, Hashable, Sendable {
     /// Found automatically; hidden once the narrator says it needs no entry.
     public var dismissed: Bool
     public var addedByUser: Bool
+    /// Where the word comes from ("Swahili", "Zulu place name"), from the AI guess or typed in.
+    /// nil: not known.
+    public var origin: String?
     /// Only swap the term when its capitals match ("Will" the name, not "will"). Stored as nil
     /// when off, so older files (and Windows) read it unchanged.
     var matchCaseStored: Bool?
@@ -340,7 +346,7 @@ public struct Pronunciation: Codable, Identifiable, Hashable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, term, sayItAs, notes, confirmed, audioFile, occurrences, firstParagraphID, dismissed, addedByUser
+        case id, term, sayItAs, notes, confirmed, audioFile, occurrences, firstParagraphID, dismissed, addedByUser, origin
         case matchCaseStored = "matchCase"
     }
 
@@ -478,6 +484,14 @@ public struct ProjectSettings: Codable, Hashable, Sendable {
     public var minorVoices: MinorVoices?
     /// One Voice: how far characters move from the narrator's voice. nil: Clear.
     public var shadeStrength: ShadeStrength?
+    /// The language and region the book is written for, as a locale ID ("en_US", "en_GB",
+    /// "fr_FR"). Unfamiliar Words checks spelling in it and tells the AI who the listener is.
+    /// nil: US English.
+    public var bookLanguage: String?
+    public var language: String { bookLanguage ?? "en_US" }
+    /// How Unfamiliar Words finds words to look up (`UnfamiliarWords`). nil: AI Guess.
+    public var unfamiliarWords: UnfamiliarWordsMode?
+    public var unfamiliarMode: UnfamiliarWordsMode { unfamiliarWords ?? .ai }
     /// Narration Tools, Just Me: the narrator's own voice, so characters of the same gender
     /// aren't shaded. nil: not said (men go lower, women higher).
     public var narratorGender: CharacterGender?
@@ -584,6 +598,11 @@ public struct Project: Codable, Hashable, Sendable {
     /// When Tag Speakers last read the lines' tones, and when voices were last cast.
     public var tonesTagged: Date?
     public var voicesCast: Date?
+    /// Paragraphs the narrator corrected with Allow Editing, oldest first (`TextEdits`).
+    /// nil: none (older files, and Windows before 1.2.7, read it unchanged).
+    public var textEdits: [TextEdit]?
+    /// The PDF's text checked against its page images when it was imported (`SourceCheck`).
+    public var sourceCheck: SourceCheck?
 
     public init(title: String, author: String = "", sourceFileName: String = "", importedAt: Date = .now,
                 chapters: [Chapter] = [], lines: [Line] = [], characters: [BookCharacter] = [],

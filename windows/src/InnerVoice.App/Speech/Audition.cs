@@ -48,15 +48,16 @@ public static class Audition
     /// A Pronunciations entry said in the book's narrator voice, the way a line would be
     /// (the Mac's `PlayCommand.hear`): the sentence where it's first used, with every entry
     /// applied, or the word alone.
-    public static void Hear(Pronunciation p, ProjectDocument document)
+    /// `wordOnly`: just the word (the manuscript's Hear “word”), not the sentence it's first used in.
+    public static void Hear(Pronunciation p, ProjectDocument document, bool wordOnly = false)
     {
-        if (!CloudGate.Ready(document, () => Hear(p, document))) return;
+        if (!CloudGate.Ready(document, () => Hear(p, document, wordOnly))) return;
         var project = document.Project;
         var index = document.Index;
         var seg = new SpeechSegment
         {
             Id = "pronunciation", ParagraphID = Guid.NewGuid(), LineID = null,
-            Text = SpeechScript.PronunciationSample(p, project, index), Tone = Tone.Neutral, PauseAfter = 0, Pause = PauseKind.None,
+            Text = SpeechScript.PronunciationSample(p, project, index, wordOnly), Tone = Tone.Neutral, PauseAfter = 0, Pause = PauseKind.None,
         };
         var resolver = new VoiceResolver(project, null, index, writtenByNarrator: AppSettings.Current.WrittenByNarrator);
         resolver.Characters.Clear();

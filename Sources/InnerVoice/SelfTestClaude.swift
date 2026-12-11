@@ -77,7 +77,7 @@ extension SelfTest {
         await run(.cleanup)
         let body = FakeClaude.requests.first ?? [:]
         check("Clean Up Text sends the book to Claude, a passage at a time, with the API version and no temperature",
-              FakeClaude.requests.count >= 1 && body["model"] as? String == ClaudeAccount.defaultModelID && body["temperature"] == nil
+              FakeClaude.requests.count >= 1 && body["model"] as? String == ClaudeAsk.featureModelID && body["temperature"] == nil
               && FakeClaude.versions.allSatisfy { $0 == ClaudeAccount.apiVersion }, "\(FakeClaude.requests.count) requests")
         var fixes: [CleanupFix] = []
         if case .cleanup(let f)? = claude.pending?.proposals { fixes = f }

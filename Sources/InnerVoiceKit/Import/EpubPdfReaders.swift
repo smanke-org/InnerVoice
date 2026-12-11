@@ -33,9 +33,18 @@ enum PDFReader {
         var fontSize: CGFloat
         var italic: [TextSpan]
         var bold: Bool
+        /// Read from the page image (`PDFSourceCheck`).
+        var repaired = false
     }
 
     static func read(_ url: URL) throws -> [RawBlock] {
+        var check: SourceCheck?
+        return try read(url, check: &check)
+    }
+
+    /// Reads the PDF and, unless `check` is turned off (`wordCheck` nil), checks its text
+    /// against the page images and repairs damaged pages (`PDFSourceCheck`).
+    static func read(_ url: URL, check: inout SourceCheck?, wordCheck: PDFSourceCheck.WordCheck? = PDFSourceCheck.systemDictionary) throws -> [RawBlock] {
         guard let document = PDFDocument(url: url) else {
             throw ImportError.unreadable(url.lastPathComponent, "The PDF is damaged or locked.")
         }
@@ -77,6 +86,7 @@ enum PDFReader {
             throw ImportError.noText(url.lastPathComponent)
         }
         lines = joinSplitLines(lines)
+        if let wordCheck { check = PDFSourceCheck.repair(&lines, document: document, check: wordCheck) }
         lines = dropRunningLines(lines, pageCount: document.pageCount, pageHeights: pageHeights)
         return paragraphs(from: lines)
     }
@@ -135,20 +145,44 @@ enum PDFReader {
         func key(_ s: String) -> String {
             s.lowercased().filter { !$0.isNumber && !$0.isWhitespace }
         }
-        func nearEdge(_ l: PDFLine) -> Bool {
-            let h = l.page < pageHeights.count ? pageHeights[l.page] : 792
-            return l.rect.minY < h * 0.09 || l.rect.maxY > h * 0.91
+        // Running headers and footers sit in the outer 9% of the page, or (in a book with deep
+        // margins) are a page's top or bottom line set apart from the text by a bigger gap
+        // than lines have.
+        var gaps: [CGFloat] = []
+        for i in 1..<max(1, lines.count) where lines[i].page == lines[i - 1].page {
+            let g = lines[i - 1].rect.minY - lines[i].rect.minY
+            if g > 0 { gaps.append(g) }
         }
+        let lineGap = gaps.isEmpty ? 0 : gaps.sorted()[gaps.count / 2]
+        var setApart = Set<Int>()
+        for (_, idx) in Dictionary(grouping: lines.indices, by: { lines[$0].page }) where idx.count >= 3 {
+            let sorted = idx.sorted { lines[$0].rect.minY > lines[$1].rect.minY }
+            for (edge, next) in [(sorted[0], sorted[1]), (sorted[sorted.count - 1], sorted[sorted.count - 2])]
+            where lineGap > 0 && abs(lines[edge].rect.midY - lines[next].rect.midY) > lineGap * 1.3 {
+                setApart.insert(edge)
+            }
+        }
+        func nearEdge(_ i: Int) -> Bool {
+            let l = lines[i]
+            let h = l.page < pageHeights.count ? pageHeights[l.page] : 792
+            return l.rect.minY < h * 0.09 || l.rect.maxY > h * 0.91 || setApart.contains(i)
+        }
+        let threshold = max(3, pageCount / 8)   // books alternate headers and skip chapter openers
         var counts: [String: Int] = [:]
-        for l in lines where nearEdge(l) { counts[key(l.text), default: 0] += 1 }
-        let threshold = max(3, pageCount / 4)
-        return lines.filter { l in
-            guard nearEdge(l) else { return true }
-            let t = l.text.trimmingCharacters(in: .whitespaces)
+        for i in lines.indices where nearEdge(i) { counts[key(lines[i].text), default: 0] += 1 }
+        // A header damaged differently from page to page is still found by where it sits: a
+        // set-apart line at the same height on that side of many pages.
+        func slot(_ i: Int) -> String { "\(lines[i].page % 2):\(Int((lines[i].rect.midY / 3).rounded()))" }
+        var slots: [String: Int] = [:]
+        for i in setApart { slots[slot(i), default: 0] += 1 }
+        return lines.indices.filter { i in
+            guard nearEdge(i) else { return true }
+            if setApart.contains(i), (slots[slot(i)] ?? 0) >= threshold { return false }
+            let t = lines[i].text.trimmingCharacters(in: .whitespaces)
             if t.range(of: "^(page\\s*)?[0-9ivxlcdm]+(\\s*(of|/)\\s*[0-9]+)?$", options: [.regularExpression, .caseInsensitive]) != nil { return false }
             let k = key(t)
             return k.isEmpty ? false : (counts[k] ?? 0) < threshold
-        }
+        }.map { lines[$0] }
     }
 
     static func median(_ values: [CGFloat]) -> CGFloat {
@@ -201,14 +235,18 @@ enum PDFReader {
         var italic: [TextSpan] = []
         var level: Int?
         var centered = false
+        var repairedPage: Int?
         func flush() {
             let t = text.trimmingCharacters(in: .whitespaces)
             if !t.isEmpty {
-                blocks.append(RawBlock(text: t, italic: AttributedReader.mergeRanges(italic, limit: (t as NSString).length),
-                                       headingLevel: level, isCentered: centered))
+                var block = RawBlock(text: t, italic: AttributedReader.mergeRanges(italic, limit: (t as NSString).length),
+                                     headingLevel: level, isCentered: centered)
+                block.repairedPage = repairedPage
+                blocks.append(block)
             }
             text = ""
             italic = []
+            repairedPage = nil
             level = nil
             centered = false
         }
@@ -247,6 +285,7 @@ enum PDFReader {
             let offset = (text as NSString).length
             text += piece
             italic += line.italic.map { TextSpan(location: $0.location + offset, length: $0.length) }
+            if line.repaired, repairedPage == nil { repairedPage = line.page + 1 }
             piece = ""
         }
         flush()

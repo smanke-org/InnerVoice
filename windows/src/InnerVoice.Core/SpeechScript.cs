@@ -369,10 +369,10 @@ public static class SpeechScript
     /// What a Pronunciations entry's play button says (the Mac's `PlayCommand.hear`): the
     /// sentence where the term is first used (40 words at most, else the term alone), with
     /// every entry applied, this one too even before it's in `Sayings`.
-    public static string PronunciationSample(Pronunciation p, Project project, BookIndex index)
+    public static string PronunciationSample(Pronunciation p, Project project, BookIndex index, bool wordOnly = false)
     {
         var text = p.Term;
-        if (p.FirstParagraphID is { } pid && project.Paragraph(pid, index) is { } para && p.Term.Length > 0)
+        if (!wordOnly && p.FirstParagraphID is { } pid && project.Paragraph(pid, index) is { } para && p.Term.Length > 0)
         {
             var ns = para.Text;
             int hit = ns.IndexOf(p.Term, p.MatchCase ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase);
