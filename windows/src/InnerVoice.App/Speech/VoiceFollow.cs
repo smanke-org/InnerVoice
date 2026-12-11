@@ -5,8 +5,10 @@ using InnerVoice.Core;
 
 namespace InnerVoice.App.Speech;
 
-/// Follow My Voice: the Mac's VoiceFollow. Listens with Windows' own offline dictation (SAPI,
-/// System.Speech: recognized on this PC, never sent anywhere, nothing recorded or kept) and
+/// Follow My Voice: the Mac's VoiceFollow. Listens with Windows' own offline recognizer (SAPI,
+/// System.Speech: recognized on this PC, never sent anywhere, nothing recorded or kept), steered
+/// by a grammar of phrases from the page around the place (ScriptPhrases, rebuilt as it moves)
+/// with dictation beside it at a lower weight for whatever isn't on the page, and
 /// moves the Teleprompter as the narrator reads, through the Core's VoiceFollower. SAPI
 /// listens continuously (no time limit like the Mac's recognizer); each recognized phrase
 /// starts a new hypothesis, so the follower is told (NewTask). Test runs never touch the
@@ -28,6 +30,9 @@ public sealed class VoiceFollow : IDisposable
     public Action<int>? OnParagraph;
 
     SpeechRecognitionEngine? engine;
+    Grammar? scriptGrammar;
+    int scriptBuiltAt = int.MinValue / 2;
+    IReadOnlyList<string> paragraphTexts = [];
     int generation;
 
     public async Task Start(IReadOnlyList<string> paragraphs, int index)
@@ -39,6 +44,7 @@ public sealed class VoiceFollow : IDisposable
         var built = await Task.Run(() => new VoiceFollower(paragraphs, index));
         if (gen != generation || Status != FollowStatus.Starting) return;
         Follower = built;
+        paragraphTexts = paragraphs;
         if (AppPaths.IsTestRun) { Set(FollowStatus.Listening); return; }
         if (!OperatingSystem.IsWindows())
         {
@@ -58,13 +64,14 @@ public sealed class VoiceFollow : IDisposable
                 return;
             }
             var e = new SpeechRecognitionEngine(info);
-            e.LoadGrammar(new DictationGrammar());
+            e.LoadGrammar(new DictationGrammar { Name = "dictation", Weight = 0.3f, Priority = 0 });
+            engine = e;
+            LoadScript();
             e.SetInputToDefaultAudioDevice();
             e.SpeechHypothesized += (_, a) => Post(gen, a.Result.Text, phraseEnded: false);
             e.SpeechRecognized += (_, a) => Post(gen, a.Result.Text, phraseEnded: true);
             e.SpeechRecognitionRejected += (_, _) => Post(gen, null, phraseEnded: true);
             e.RecognizeAsync(RecognizeMode.Multiple);
-            engine = e;
             Set(FollowStatus.Listening);
         }
         catch (Exception ex)
@@ -83,6 +90,8 @@ public sealed class VoiceFollow : IDisposable
             e.Dispose();
         }
         engine = null;
+        scriptGrammar = null;
+        scriptBuiltAt = int.MinValue / 2;
         Follower = null;
         ProblemText = null;
         SettingsUri = null;
@@ -96,6 +105,7 @@ public sealed class VoiceFollow : IDisposable
     {
         if (Follower is null) return;
         Follower.JumpToParagraph(index);
+        LoadScript();
         if (Status == FollowStatus.Lost) Set(FollowStatus.Listening);
     }
 
@@ -108,11 +118,30 @@ public sealed class VoiceFollow : IDisposable
         if (Status != FollowStatus.Problem)
             Status = f.State == VoiceFollower.FollowState.Lost ? FollowStatus.Lost : FollowStatus.Listening;
         if (f.Paragraph != before) OnParagraph?.Invoke(f.Paragraph);
+        if (ScriptPhrases.NeedsRebuild(scriptBuiltAt, f.Cursor)) LoadScript();
         Changed?.Invoke();
     }
 
     /// The recognizer finished a phrase: the next hypothesis starts empty.
     public void NewTask() => Follower?.NewTask();
+
+    /// The phrases near the place as the recognizer's main grammar (replacing the last one).
+    void LoadScript()
+    {
+        if (engine is not { } e || Follower is not { } f) return;
+        var phrases = ScriptPhrases.Build(f, paragraphTexts);
+        scriptBuiltAt = f.Cursor;
+        if (phrases.Count == 0) return;
+        try
+        {
+            // Any of the phrases, one after another, so a long utterance is a chain of them.
+            var grammar = new Grammar(new GrammarBuilder(new Choices(phrases.ToArray()), 1, 40)) { Name = "script", Weight = 1f, Priority = 1 };
+            if (scriptGrammar is { } old) e.UnloadGrammar(old);
+            e.LoadGrammarAsync(grammar);
+            scriptGrammar = grammar;
+        }
+        catch (Exception) { /* dictation alone still follows */ }
+    }
 
     void Post(int gen, string? text, bool phraseEnded) => Dispatcher.UIThread.Post(() =>
     {

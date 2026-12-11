@@ -223,3 +223,39 @@ public class TeleprompterKeysTests
         Assert.Equal(TeleprompterKeys.Action.Back, Act("Right", back: "custom", cb: rightBack));
     }
 }
+
+/// Windows only: the phrases Follow My Voice steers the recognizer with.
+public class ScriptPhrasesTests
+{
+    static readonly string[] Script =
+    [
+        "“You’re late,” said Tom Hale.",
+        "In 1984 her father had stood on this same quay.",
+    ];
+
+    [Fact]
+    public void PhrasesAreTheTextAsSaidFromThePlace()
+    {
+        var f = new VoiceFollower(Script);
+        var phrases = ScriptPhrases.Build(f, Script);
+        Assert.Equal("You’re late said", phrases[0]);
+        Assert.Contains("Hale In nineteen", phrases);
+        Assert.Contains("nineteen eighty four", phrases);
+        Assert.Contains("eighty four her", phrases);
+        Assert.DoesNotContain(phrases, p => p.Any(char.IsAsciiDigit) || p.Contains('“') || p.Contains(','));
+        Assert.Equal(phrases.Count, phrases.Distinct().Count());
+    }
+
+    [Fact]
+    public void TheWindowFollowsThePlace()
+    {
+        var long_ = Enumerable.Range(0, 30).Select(i => string.Join(' ', Enumerable.Range(0, 20).Select(j => $"w{i}x{j}"))).ToArray();
+        var f = new VoiceFollower(long_, startParagraph: 20);
+        var phrases = ScriptPhrases.Build(f, long_);
+        Assert.StartsWith("w19x0 ", phrases[0]);   // 20 words behind the place
+        Assert.True(phrases.Count <= ScriptPhrases.Behind + ScriptPhrases.Ahead);
+        Assert.DoesNotContain(phrases, p => p.StartsWith("w0x"));
+        Assert.False(ScriptPhrases.NeedsRebuild(400, 420));
+        Assert.True(ScriptPhrases.NeedsRebuild(400, 460));
+    }
+}

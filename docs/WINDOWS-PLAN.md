@@ -27,8 +27,10 @@ that is marked "Dropped" or "Later" is now in scope:
 - **Teleprompter keys and Follow My Voice** (2026-12-10, with the Mac): the Next and Previous
   key choices plus Record Key… (`TeleprompterKeys.cs` in the Core, Avalonia key names; Ctrl keys
   can't be recorded, as ⌘ keys can't on the Mac), caught on the way down (tunneling KeyDown and
-  KeyUp, so a focused button never clicks); Follow My Voice with System.Speech's offline
-  dictation (SAPI: on this PC, nothing sent; Windows.Media.SpeechRecognition's dictation
+  KeyUp, so a focused button never clicks); Follow My Voice with System.Speech (SAPI: on this PC, nothing sent), steered by a grammar of
+  overlapping 3-word phrases from the 20 words behind to 200 ahead of the place (`ScriptPhrases.cs`,
+  rebuilt every 60 words and on a nudge) with dictation beside it at weight 0.3 for ad-libs (SAPI's
+  dictation alone mishears too much; Windows.Media.SpeechRecognition's dictation
   needs Microsoft's online speech service, so it isn't used) and the Core's `VoiceFollower.cs`,
   the Mac's aligner with the same tests (`TeleprompterFollowTests.cs`, App
   `TeleprompterAppTests`).
