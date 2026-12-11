@@ -287,8 +287,8 @@ public class AgentAppTests
                 Assert.Equal(Path.Combine(dir, "Guide.csv"), guide["path"]);
                 Assert.Equal("pronunciations", guide["kind"]);
                 var guideText = File.ReadAllText(Path.Combine(dir, "Guide.csv"));
-                Assert.StartsWith("Term,Say It As,Notes,Confirmed,Count\n", guideText);
-                Assert.Contains("\"Kerensa\",\"keh-REN-sah\",\"\",yes,", guideText);
+                Assert.StartsWith("Term,Say It As,Origin,Notes,Confirmed,Count,First Use\n", guideText);
+                Assert.Contains("\"Kerensa\",\"keh-REN-sah\",\"\",\"\",yes,", guideText);
                 Assert.True((long)Ok("export", "--kind", "pronunciations", "--out", Path.Combine(dir, "Guide"))["bytes"]! > 0);
                 Assert.True(new FileInfo(Path.Combine(dir, "Guide.pdf")).Length > 0);
                 Assert.Equal("usage", ErrorCode(2, "export", "--kind", "glossary", "--out", Path.Combine(dir, "G")));

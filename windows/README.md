@@ -12,6 +12,25 @@ on both Windows and the Mac.
 
 The plan and the decisions behind it are in [../docs/WINDOWS-PLAN.md](../docs/WINDOWS-PLAN.md).
 
+New in 1.2.7, as on the Mac:
+
+- **Character colors.** Choose any color yourself from a palette, a color wheel, a honeycomb or a
+  basic grid, or type it as hex, RGB or HSL. The picker marks colors other characters already use,
+  warns when two would be hard to tell apart, and Suggest Distinct finds the color farthest from all
+  of them; keep favorites in Custom Colors (`Controls/ColorChooser.cs`, math in Core `ColorMath.cs`).
+- **Read-only until you say so.** Manuscripts open locked, so a stray key can't change the book.
+  Click Allow Editing (Ctrl+Alt+E) to fix a typo: double-click a paragraph, change it and save, and
+  every line keeps its speaker and tone. Text Edits lists each corrected paragraph, before and after,
+  with Revert and Revert All. The file you imported never changes (Core `TextEdits`,
+  `Pages/ManuscriptPage.Editing.cs`, `Windows/TextEditsWindow.cs`).
+- **Unfamiliar words.** Pick the book's language and region, and Find Unfamiliar Words adds every
+  word its dictionary doesn't know. With AI Guess (on by default), the AI model keeps the ones a
+  listener wouldn't know, says where each comes from (Swahili, a Zulu place name) and suggests how to
+  say it; Dictionary uses the dictionary alone. Words still to learn get a dotted underline in the
+  manuscript: right-click to hear one in the narrator's voice or fix it. Export a prep sheet with each
+  word, its origin, how to say it and where it's first used (Core `UnfamiliarWords.cs`,
+  `Pages/PronunciationsPage.Unfamiliar.cs`, `Windows/ProjectWindow.Unfamiliar.cs`).
+
 ## Layout
 
 - `src/InnerVoice.Core` — the book model and logic, ported from the Mac's `Sources/InnerVoiceKit`
@@ -112,6 +131,11 @@ way on both.
   `pronunciations computer list`, `computer import <path> [--replace]` and `computer export <path>`
   (CSV or JSON by the extension) work on This PC's list. Paths are absolute. The help says "This
   PC" where the Mac's says "This Mac" (`WindowsWording`).
+  `pronunciations unfamiliar [--language en_ZA] [--mode off|dictionary|ai]` runs Find Unfamiliar
+  Words; `pronunciations list` gives each book entry its `origin`.
+- **Text edits:** `text edit --chapter 3 --paragraph 12 --text "…"` replaces a paragraph as Edit
+  Paragraph… does (even while the window is locked; refused if it would lose a line the narrator
+  assigned), `text edits` lists them, `text revert <id>` or `text revert --all` puts them back.
 - **Test copies:** `APP_STORE=<folder>` makes a test copy: its own pipe (named from the folder),
   its settings and models in that folder, and it only opens or saves projects in the temporary
   folder. `INNERVOICE_DEMO=1` opens the sample book at launch; `projects demo` opens another.

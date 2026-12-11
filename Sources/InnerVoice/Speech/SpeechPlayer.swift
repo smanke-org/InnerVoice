@@ -430,12 +430,13 @@ enum PlayCommand {
 
     /// A Pronunciations entry said in the book's narrator voice, the way a line would be:
     /// the sentence where it's first used (with every entry applied), or the word alone.
-    static func hear(_ p: Pronunciation, document: InnerVoiceDocument) {
+    /// `wordOnly`: just the word (the manuscript's Hear), not its first sentence.
+    static func hear(_ p: Pronunciation, document: InnerVoiceDocument, wordOnly: Bool = false) {
         guard CloudGate.allows(document) else { return }
         let project = document.project
         let index = document.index
         var text = p.term
-        if let pid = p.firstParagraphID, let para = project.paragraph(pid, index: index) {
+        if !wordOnly, let pid = p.firstParagraphID, let para = project.paragraph(pid, index: index) {
             let ns = para.text as NSString
             let hit = ns.range(of: p.term, options: p.matchCase ? [] : [.caseInsensitive])
             if hit.location != NSNotFound {

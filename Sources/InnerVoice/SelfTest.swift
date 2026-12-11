@@ -1185,6 +1185,16 @@ enum SelfTest {
         guard let para = chapter.paragraphs.first(where: { ($0.text as NSString).length > 40 }),
               let range = c.layout.paragraphRanges[para.id] else { check("the sample has a long paragraph", false); return }
         let words = (para.text as NSString).substring(to: 12)
+        // 0. Locked (the default): Delete changes nothing and the menu offers Allow Editing.
+        tv.setSelectedRange(NSRange(location: range.location, length: 12))
+        c.deleteText(in: tv.selectedRange())
+        check("a locked manuscript can't be deleted from",
+              doc.project.chapters[0].paragraphs.first { $0.id == para.id }?.text == para.text && workspace.message != nil)
+        check("a locked manuscript's menu offers Allow Editing, not Delete Text",
+              c.menu(for: range.location, selection: tv.selectedRange()).items.contains { $0.title == "Allow Editing" }
+              && !c.menu(for: range.location, selection: tv.selectedRange()).items.contains { $0.title == "Delete Text" })
+        workspace.message = nil
+        workspace.editingAllowed = true
         // 1. The Delete key.
         tv.setSelectedRange(NSRange(location: range.location, length: 12))
         if let key = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber,
@@ -1681,6 +1691,57 @@ enum SelfTest {
                 check("Automatic gives Tom a masculine color again", back.colorIsAutomatic && CharacterPalette.family(of: back.colorHex) == .masculine, back.colorHex)
                 undo.undo(); undo.undo()
                 check("Undo restores the color", doc.project.character(tom.id)?.colorHex == tom.colorHex && doc.project.character(tom.id)?.colorChosen == tom.colorChosen)
+            }
+            // Color chooser: Suggest Distinct stands apart from the cast and is never red.
+            do {
+                let used = doc.project.characters.map(\.colorHex)
+                let suggestion = ColorMath.suggestDistinct(from: used)
+                check("Suggest Distinct picks a color far from every character's, never red",
+                      !CharacterPalette.isTooRed(suggestion) && used.allSatisfy { (ColorMath.deltaE(hex: suggestion, $0) ?? 0) >= ColorMath.tooClose }, suggestion)
+                if let first = doc.project.characters.first {
+                    let others = doc.project.characters.dropFirst().map { ($0.name, $0.colorHex) }
+                    let near = others.first.flatMap { ColorMath.tooCloseNeighbor(of: $0.1, among: others) }
+                    check("a color next to another character's is named as too close", others.isEmpty || near?.name == others.first?.0, first.name)
+                }
+            }
+            // Unfamiliar Words: the dictionary finds a once-used foreign word; it's marked until it has a Say It As.
+            do {
+                let lang = doc.project.settings.language
+                var p = doc.project
+                p.pronunciations = []   // the sample's guide is already filled in
+                UnfamiliarWords.refresh(&p) { SpellCheck.isKnown($0, language: lang) }
+                check("Unfamiliar Words defaults to AI Guess in US English", p.settings.unfamiliarMode == .ai && lang == "en_US")
+                check("Unfamiliar Words finds the book's unusual names", !UnfamiliarWords.marked(in: p).isEmpty, "\(p.pronunciations.count) entries")
+                if let w = UnfamiliarWords.marked(in: p).first, let i = p.pronunciations.firstIndex(where: { $0.id == w.id }) {
+                    p.pronunciations[i].sayItAs = "TEST-word"
+                    check("a word with a Say It As is no longer marked", !UnfamiliarWords.marked(in: p).contains { $0.id == w.id })
+                }
+                check("the dictionary knows everyday words in British English", SpellCheck.isKnown("colour", language: "en_GB"))
+            }
+            // Text edits: locked by default; an edit keeps the paragraph's lines and speakers, Undo and Revert put it back.
+            do {
+                check("manuscripts open locked", Workspace().editingAllowed == false)
+                if let line = doc.project.lines.first(where: { $0.speakerID != nil }),
+                   let para = doc.project.paragraph(line.paragraphID, index: doc.index) {
+                    let before = para.text
+                    let speakers = doc.project.lines.filter { $0.paragraphID == para.id }.map(\.speakerID)
+                    let edited = before.replacingOccurrences(of: " the ", with: " the very ", options: [], range: before.range(of: " the "))
+                    let refusal = doc.editParagraph(para.id, to: edited == before ? before + " Indeed." : edited, undoManager: undo)
+                    let now = doc.project.paragraph(para.id, index: doc.index)?.text ?? ""
+                    check("Edit Paragraph changes the text and keeps its speakers",
+                          refusal == nil && now != before && doc.project.lines.filter { $0.paragraphID == para.id }.map(\.speakerID) == speakers,
+                          "\(String(describing: refusal))")
+                    check("the edit is listed in Text Edits", doc.project.textEdits?.count == 1)
+                    undo.undo()
+                    check("Undo puts the paragraph back", doc.project.paragraph(para.id, index: doc.index)?.text == before && doc.project.textEdits == nil)
+                    undo.redo()
+                    if let e = doc.project.textEdits?.first {
+                        check("Revert puts the paragraph back", doc.revertEdit(e, undoManager: undo) == nil
+                              && doc.project.paragraph(para.id, index: doc.index)?.text == before && doc.project.textEdits == nil)
+                        undo.undo(); undo.undo()
+                    }
+                    check("Undo leaves the original text", doc.project.paragraph(para.id, index: doc.index)?.text == before)
+                }
             }
             // Pins: pinned speakers head the list, A to Z by first name; the menu's search narrows it.
             if doc.project.characters.count >= 3 {

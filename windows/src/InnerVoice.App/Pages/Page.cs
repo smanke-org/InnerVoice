@@ -32,6 +32,16 @@ public sealed class Workspace
     public Guid? SelectedCharacter { get; set; }
     /// A Pronunciations entry to select when that page shows (Fix Pronunciation…).
     public Guid? FocusPronunciation { get; set; }
+    /// Allow Editing: this window's manuscript can be edited (Edit Paragraph…, Delete Text).
+    /// Never saved in the book; each window opens locked unless Settings › Manuscript says
+    /// otherwise (the Mac's Workspace.editingAllowed).
+    public bool EditingAllowed
+    {
+        get => editingAllowed;
+        set { if (editingAllowed != value) { editingAllowed = value; EditingChanged?.Invoke(); } }
+    }
+    bool editingAllowed = AppSettings.Current.OpenManuscriptsUnlocked;
+    public event Action? EditingChanged;
     public event Action? PageChanged;
     public event Action<Guid>? ShowParagraphRequested;
     public event Action<int>? ShowChapterRequested;

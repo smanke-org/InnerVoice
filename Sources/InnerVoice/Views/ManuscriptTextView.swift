@@ -205,6 +205,9 @@ struct ManuscriptTextView: NSViewRepresentable {
             c.textView?.needsDisplay = true
             c.textView?.margin.needsDisplay = true
         }
+        // Unfamiliar words found, given a Say It As or dismissed: redraw their underlines.
+        let unfamiliar = UnfamiliarWords.marked(in: document.project).map(\.term).joined(separator: "\u{1}")
+        if unfamiliar != c.unfamiliarKey { c.textView?.needsDisplay = true }
         // Longer names in the margin need a wider gutter (only resized when it changes).
         if c.builtGutter != c.gutterWidth() { c.didResize() }
         if c.builtMargin != look.margin {
@@ -479,6 +482,22 @@ struct ManuscriptTextView: NSViewRepresentable {
         }
 
         /// Open Pronunciations on the word's entry, adding one when the guide doesn't have it.
+        /// Unfamiliar Words' marked terms in `chars` of the manuscript text (regex cached per list).
+        func unfamiliarRanges(in chars: NSRange, text: String) -> [NSRange] {
+            let terms = UnfamiliarWords.marked(in: project).map(\.term)
+            guard !terms.isEmpty else { unfamiliarKey = ""; return [] }
+            let key = terms.joined(separator: "\u{1}")
+            if key != unfamiliarKey {
+                unfamiliarKey = key
+                let alternatives = terms.sorted { $0.count > $1.count }.map(NSRegularExpression.escapedPattern(for:)).joined(separator: "|")
+                unfamiliarRegex = try? NSRegularExpression(pattern: "(?<![\\p{L}])(?:\(alternatives))(?![\\p{L}])", options: [.caseInsensitive])
+            }
+            guard let re = unfamiliarRegex, NSMaxRange(chars) <= (text as NSString).length else { return [] }
+            return re.matches(in: text, range: chars).map(\.range)
+        }
+        var unfamiliarKey = ""
+        var unfamiliarRegex: NSRegularExpression?
+
         func fixPronunciation(_ word: String, at char: Int, undo: UndoManager?) {
             let existing = project.pronunciations.first { $0.term.compare(word, options: .caseInsensitive) == .orderedSame }
                 ?? project.pronunciations.first { word.lowercased().hasSuffix("s") && $0.term.compare(String(word.dropLast()), options: .caseInsensitive) == .orderedSame }
@@ -556,9 +575,23 @@ struct ManuscriptTextView: NSViewRepresentable {
             }
             if project.showsPronunciations, let word = pronunciationWord(at: char, selection: selection) {
                 menu.addItem(.separator())
+                if project.showsVoices || project.showsNarrationTools {
+                    menu.addItem(ClosureMenuItem(title: "Hear “\(word)”") { [weak self] in
+                        guard let self else { return }
+                        let entry = self.project.pronunciations.first { $0.term.compare(word, options: .caseInsensitive) == .orderedSame }
+                            ?? Pronunciation(term: word)
+                        PlayCommand.hear(entry, document: self.document, wordOnly: true)
+                    })
+                }
                 menu.addItem(ClosureMenuItem(title: "Fix Pronunciation of “\(word)”…") { [weak self] in
                     self?.fixPronunciation(word, at: char, undo: undo)
                 })
+                if let entry = project.pronunciations.first(where: { $0.term.compare(word, options: .caseInsensitive) == .orderedSame }),
+                   let origin = entry.origin {
+                    let info = NSMenuItem(title: entry.sayItAs.isEmpty ? origin : "\(entry.sayItAs) · \(origin)", action: nil, keyEquivalent: "")
+                    info.isEnabled = false
+                    menu.addItem(info)
+                }
             }
             if document.project.showsVoices, let pid = layout.paragraph(at: char) {
                 // At the top: the narrator right-clicked to listen, not to edit.
@@ -576,8 +609,16 @@ struct ManuscriptTextView: NSViewRepresentable {
             }
             if menu.items.count > 0 { menu.addItem(.separator()) }
             menu.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "")
-            if selection.length > 0 {
-                menu.addItem(ClosureMenuItem(title: "Delete Text") { [weak self] in self?.deleteText(in: selection) })
+            if parent.workspace.editingAllowed {
+                if let pid = layout.paragraph(at: char), let para = project.paragraph(pid, index: document.index),
+                   para.style != .heading, para.style != .sceneBreak {
+                    menu.addItem(ClosureMenuItem(title: "Edit Paragraph…") { [weak self] in self?.editParagraph(pid) })
+                }
+                if selection.length > 0 {
+                    menu.addItem(ClosureMenuItem(title: "Delete Text") { [weak self] in self?.deleteText(in: selection) })
+                }
+            } else {
+                menu.addItem(ClosureMenuItem(title: "Allow Editing") { [weak self] in self?.parent.workspace.editingAllowed = true })
             }
             return menu
         }
@@ -688,12 +729,41 @@ struct ManuscriptTextView: NSViewRepresentable {
         /// chapter goes when its heading and every paragraph are selected.
         func deleteText(in selection: NSRange) {
             guard selection.length > 0 else { return }
+            guard parent.workspace.editingAllowed else { lockedBeep(); return }
             let total = (textView?.string as NSString?)?.length ?? 0
             let plan = Self.deletion(of: selection, project: project, layout: layout, total: total)
             guard !plan.isEmpty else { NSSound.beep(); return }
             textView?.setSelectedRange(NSRange(location: selection.location, length: 0))
             parent.workspace.selectedLines = []
             document.deleteText(cuts: plan.cuts, chapters: plan.chapters, headings: plan.headings, undoManager: parent.undoManager)
+        }
+
+        /// The manuscript is locked: say how to unlock it.
+        func lockedBeep() {
+            NSSound.beep()
+            parent.workspace.message = "The manuscript is read-only. Click Allow Editing in the toolbar to change it."
+        }
+
+        /// Edit Paragraph…: a popover editor over the paragraph (unlocked manuscripts only).
+        func editParagraph(at char: Int) {
+            guard let pid = layout.paragraph(at: char) else { return }
+            editParagraph(pid)
+        }
+
+        func editParagraph(_ pid: UUID) {
+            guard parent.workspace.editingAllowed else { lockedBeep(); return }
+            guard let tv = textView, let lm = tv.layoutManager, let tc = tv.textContainer, let r = layout.paragraphRanges[pid],
+                  let para = project.paragraph(pid, index: document.index), para.style != .heading, para.style != .sceneBreak else { return }
+            let glyphs = lm.glyphRange(forCharacterRange: r, actualCharacterRange: nil)
+            var rect = lm.boundingRect(forGlyphRange: glyphs, in: tc)
+            rect.origin.x += tv.textContainerOrigin.x
+            rect.origin.y += tv.textContainerOrigin.y
+            let visible = rect.intersection(tv.visibleRect)
+            let popover = NSPopover()
+            popover.behavior = .semitransient
+            popover.contentViewController = NSHostingController(rootView: ParagraphEditor(
+                document: document, paragraphID: pid, undoManager: parent.undoManager, close: { [weak popover] in popover?.close() }))
+            popover.show(relativeTo: visible.isEmpty ? rect : visible, of: tv, preferredEdge: .maxY)
         }
 
         struct Deletion {
@@ -772,6 +842,11 @@ final class ReadingTextView: NSTextView {
     override func mouseDown(with event: NSEvent) {
         let point = convert(event.locationInWindow, from: nil)
         super.mouseDown(with: event) // runs the selection loop until mouse up
+        // Double-click edits the paragraph while editing is allowed.
+        if event.clickCount == 2, let c = coordinator, c.parent.workspace.editingAllowed, !event.modifierFlags.contains(.command) {
+            c.editParagraph(at: characterIndexForInsertion(at: point))
+            return
+        }
         guard event.clickCount == 1, selectedRange().length == 0 else {
             if selectedRange().length > 0, let c = coordinator {
                 c.parent.workspace.selectedLines = c.lines(in: selectedRange())
@@ -981,6 +1056,26 @@ nonisolated final class LineLayoutManager: NSLayoutManager {
                     ring.lineWidth = 2
                     ring.stroke()
                 }
+            }
+        }
+        drawUnfamiliar(chars, origin, container)
+    }
+
+    /// A dotted gray underline under unfamiliar words that still need a Say It As.
+    @MainActor private func drawUnfamiliar(_ chars: NSRange, _ origin: NSPoint, _ container: NSTextContainer) {
+        guard let c = coordinator, let storage = textStorage else { return }
+        for r in c.unfamiliarRanges(in: chars, text: storage.string) {
+            let glyphs = glyphRange(forCharacterRange: r, actualCharacterRange: nil)
+            enumerateEnclosingRects(forGlyphRange: glyphs, withinSelectedGlyphRange: NSRange(location: NSNotFound, length: 0), in: container) { rect, _ in
+                let rr = rect.offsetBy(dx: origin.x, dy: origin.y)
+                let rule = NSBezierPath()
+                rule.move(to: NSPoint(x: rr.minX, y: rr.maxY + 0.5))
+                rule.line(to: NSPoint(x: rr.maxX, y: rr.maxY + 0.5))
+                rule.lineWidth = 1.5
+                rule.lineCapStyle = .round
+                rule.setLineDash([0.1, 3], count: 2, phase: 0)
+                NSColor.secondaryLabelColor.setStroke()
+                rule.stroke()
             }
         }
     }

@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
 using InnerVoice.App.Controls;
 using InnerVoice.App.Document;
@@ -16,7 +17,8 @@ public sealed partial class CastPage
         var menu = new ContextMenu();
         menu.Items.Add(Item("Open", () => ShowCharacter(c.Id)));
         menu.Items.Add(Item(c.IsPinned ? "Unpin" : "Pin to the Top of Speaker Lists", () => Document.SetPinned(c.Id, !c.IsPinned)));
-        menu.Items.Add(ColorMenu(c));
+        var cid = c.Id;
+        menu.Items.Add(Item("Color…", () => ShowColorChooser(card, cid)));
         menu.Items.Add(MergeMenu(c));
         menu.Items.Add(new Separator());
         AddStyleMenu(menu, c);
@@ -32,24 +34,30 @@ public sealed partial class CastPage
         return m;
     }
 
-    MenuItem ColorMenu(BookCharacter c)
+    /// The color chooser for a character, live while it's open (Automatic, tabs, values,
+    /// Suggest Distinct, Custom Colors).
+    public ColorChooser ColorChooserFor(Guid id)
     {
-        var root = new MenuItem { Header = "Color" };
-        root.Items.Add(Item((c.ColorIsAutomatic ? "✓ " : "") + "Automatic", () => Document.SetColor(c.Id, null)));
-        root.Items.Add(new Separator());
-        foreach (var family in new[] { CharacterPalette.Family.Masculine, CharacterPalette.Family.Feminine, CharacterPalette.Family.Neutral })
-        {
-            var sub = new MenuItem { Header = family.Title() };
-            foreach (var sw in CharacterPalette.SwatchesIn(family))
-            {
-                var item = Item(sw.Name, () => Document.SetColor(c.Id, sw.Hex));
-                item.Icon = Ui.Dot(sw.Hex, 12);
-                if (!c.ColorIsAutomatic && string.Equals(sw.Hex, c.ColorHex, StringComparison.OrdinalIgnoreCase)) item.Header = "✓ " + sw.Name;
-                sub.Items.Add(item);
-            }
-            root.Items.Add(sub);
-        }
-        return root;
+        var chooser = new ColorChooser(
+            () => Document.Project.Character(id) is { } now ? (now.ColorHex, now.ColorIsAutomatic) : ("#808080", true),
+            () => Document.Project.Characters.Where(o => o.Id != id).Select(o => (o.Name, o.ColorHex)).ToList(),
+            hex => Document.SetColor(id, hex));
+        void Changed(bool _) => chooser.Reload();
+        chooser.AttachedToVisualTree += (_, _) => Document.Changed += Changed;
+        chooser.DetachedFromVisualTree += (_, _) => Document.Changed -= Changed;
+        return chooser;
+    }
+
+    /// The open color chooser, if any (for tests).
+    public ColorChooser? OpenColorChooser { get; private set; }
+
+    void ShowColorChooser(Control anchor, Guid id)
+    {
+        var chooser = ColorChooserFor(id);
+        var flyout = new Flyout { Content = chooser, Placement = PlacementMode.BottomEdgeAlignedLeft };
+        OpenColorChooser = chooser;
+        flyout.Closed += (_, _) => { if (OpenColorChooser == chooser) OpenColorChooser = null; };
+        flyout.ShowAt(anchor);
     }
 
     MenuItem MergeMenu(BookCharacter c)
@@ -95,7 +103,9 @@ public sealed partial class CastPage
             if (chosen != c.NarratorID) Document.UpdateCharacter(c.Id, "Cast Narrator", x => x.NarratorID = chosen);
         };
         var color = new Button { Content = Ui.Row(Look.Xs, Ui.Dot(c.ColorHex, 12), Ui.Text(c.ColorIsAutomatic ? "Automatic" : "Color")) };
-        color.Flyout = new MenuFlyout { ItemsSource = new[] { ColorMenu(c) } };
+        ToolTip.SetTip(color, $"Change {c.Name}'s color");
+        var colorID = c.Id;
+        color.Click += (_, _) => ShowColorChooser(color, colorID);
         var pin = new CheckBox { Content = "Pin to the top of speaker lists", IsChecked = c.IsPinned };
         pin.IsCheckedChanged += (_, _) => { if ((pin.IsChecked == true) != c.IsPinned) Document.SetPinned(c.Id, pin.IsChecked == true); };
         var row1 = Ui.Row(Look.Md, Labeled("Name", name), Labeled("Other names", aliases));

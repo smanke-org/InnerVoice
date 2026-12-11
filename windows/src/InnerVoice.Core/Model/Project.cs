@@ -412,6 +412,9 @@ public sealed class Pronunciation : ModelObject
     /// Found automatically; hidden once the narrator says it needs no entry.
     public bool Dismissed { get; set; }
     public bool AddedByUser { get; set; }
+    /// Where the word comes from ("Swahili", "Zulu place name"), from the AI guess or typed in.
+    /// null: not known.
+    public string? Origin { get; set; }
     /// Only swap the term when its capitals match ("Will" the name, not "will"). Stored as
     /// null when off, like the Mac, so older files read it unchanged.
     [JsonPropertyName("matchCase")] public bool? MatchCaseStored { get; set; }
@@ -425,7 +428,7 @@ public sealed class Pronunciation : ModelObject
     {
         Id = Id, Term = Term, SayItAs = SayItAs, Notes = Notes, Confirmed = Confirmed, AudioFile = AudioFile,
         Occurrences = Occurrences, FirstParagraphID = FirstParagraphID, Dismissed = Dismissed, AddedByUser = AddedByUser,
-        MatchCaseStored = MatchCaseStored, Extra = CopyExtra(),
+        MatchCaseStored = MatchCaseStored, Origin = Origin, Extra = CopyExtra(),
     };
 }
 
@@ -506,6 +509,14 @@ public sealed class ProjectSettings : ModelObject
     public bool? ComputerPronunciationsOff { get; set; }
     /// First-Person Narrator: how the "I" character sounds. null: the defaults.
     public FirstPersonSettings? FirstPerson { get; set; }
+    /// The language and region the book is written for, as a locale ID ("en_US", "en_GB",
+    /// "fr_FR"). Unfamiliar Words checks spelling in it and tells the AI who the listener is.
+    /// null: US English.
+    public string? BookLanguage { get; set; }
+    [JsonIgnore] public string Language => BookLanguage ?? "en_US";
+    /// How Unfamiliar Words finds words to look up (UnfamiliarWords.cs). null: AI Guess.
+    public UnfamiliarWordsMode? UnfamiliarWords { get; set; }
+    [JsonIgnore] public UnfamiliarWordsMode UnfamiliarMode => UnfamiliarWords ?? UnfamiliarWordsMode.Ai;
 
     [JsonIgnore] public bool UsesComputerPronunciations
     {
@@ -564,7 +575,8 @@ public sealed class ProjectSettings : ModelObject
         VoiceEngine = VoiceEngine, NarratorVoices = CastVoice.CopyMap(NarratorVoices), CloudVoicesAllowed = CloudVoicesAllowed,
         GoogleVoicesAllowed = GoogleVoicesAllowed, SpeechifyVoicesAllowed = SpeechifyVoicesAllowed,
         RoleVoices = RoleVoices?.ToDictionary(kv => kv.Key, kv => CastVoice.CopyMap(kv.Value)!),
-        ComputerPronunciationsOff = ComputerPronunciationsOff, FirstPerson = FirstPerson?.Copy(), Extra = CopyExtra(),
+        ComputerPronunciationsOff = ComputerPronunciationsOff, FirstPerson = FirstPerson?.Copy(),
+        BookLanguage = BookLanguage, UnfamiliarWords = UnfamiliarWords, Extra = CopyExtra(),
     };
 }
 
@@ -629,6 +641,9 @@ public sealed class Project : ModelObject
     /// When Tag Speakers last read the lines' tones, and when voices were last cast.
     public AppleDate? TonesTagged { get; set; }
     public AppleDate? VoicesCast { get; set; }
+    /// Paragraphs the narrator corrected with Allow Editing, oldest first (TextEdits).
+    /// null: none (older files read it unchanged).
+    public List<TextEdit>? TextEdits { get; set; }
 
     [JsonIgnore] public bool IsEmpty => Chapters.Count == 0;
     [JsonIgnore] public int WordCount => Chapters.Sum(c => c.WordCount);
@@ -691,7 +706,7 @@ public sealed class Project : ModelObject
         ComputerPronunciations = ComputerPronunciations?.ConvertAll(e => e.Copy()),
         Retakes = Retakes.ConvertAll(r => r.Copy()), Settings = Settings.Copy(), SummariesBuilt = SummariesBuilt,
         LastTagged = LastTagged, Revisions = Revisions.ConvertAll(r => r.Copy()), TonesTagged = TonesTagged, VoicesCast = VoicesCast,
-        Extra = CopyExtra(),
+        TextEdits = TextEdits?.ConvertAll(e => e.Copy()), Extra = CopyExtra(),
     };
 }
 

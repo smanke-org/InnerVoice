@@ -245,6 +245,22 @@ struct BookCommands: Commands {
                 .keyboardShortcut(".")
                 .disabled(!running)
             Divider()
+            Toggle("Allow Editing", isOn: Binding(
+                get: { focus?.workspace.editingAllowed ?? false },
+                set: { v in focus?.workspace.editingAllowed = v }))
+                .keyboardShortcut("e", modifiers: [.command, .option])
+                .disabled(focus == nil)
+            Button("Text Edits…") { focus?.workspace.showTextEdits = true }
+                .disabled(focus == nil)
+            Button("Check Text Against PDF…") {
+                if let f = focus { PDFCheck.run(document: f.document, undoManager: f.undoManager) }
+            }
+            .disabled(focus.map { PDFCheck.originalPDF($0.document) == nil } ?? true)
+            Button("Show Original PDF") {
+                if let f = focus { PDFPageWindow.show(document: f.document, page: f.document.project.sourceCheck?.repairedPages.first ?? 1) }
+            }
+            .disabled(focus.map { PDFCheck.originalPDF($0.document) == nil } ?? true)
+            Divider()
             Button("Next Line That Needs You") {
                 if let f = focus { NextLine.go(document: f.document, workspace: f.workspace, forward: true) }
             }
@@ -259,7 +275,8 @@ struct BookCommands: Commands {
             if focus?.document.project.showsPronunciations ?? true {
                 Button("Find Pronunciations") {
                     if let f = focus {
-                        f.document.change("Find Terms", undoManager: f.undoManager) { PronunciationFinder.refresh(&$0, isKnownWord: SpellCheck.isKnown) }
+                        let language = f.document.project.settings.language
+                        f.document.change("Find Terms", undoManager: f.undoManager) { PronunciationFinder.refresh(&$0) { SpellCheck.isKnown($0, language: language) } }
                         f.workspace.page = .pronunciations
                     }
                 }

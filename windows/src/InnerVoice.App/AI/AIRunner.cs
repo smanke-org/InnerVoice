@@ -11,7 +11,7 @@ namespace InnerVoice.App.AI;
 /// takes a whole run back without touching the narrator's own fixes.
 public sealed partial class AIRunner(ProjectDocument document)
 {
-    public enum Job { Tagging, Summaries, Claude }
+    public enum Job { Tagging, Summaries, Claude, Unfamiliar }
 
     public sealed record Status(Job Job, double Progress, string Message, string? Character = null, double CharacterProgress = 0,
                                 int CharacterNumber = 0, int CharacterCount = 0, string Phase = "");
@@ -32,8 +32,12 @@ public sealed partial class AIRunner(ProjectDocument document)
 
     CancellationTokenSource? cts;
 
+    /// The last job run (the finished banner's button: Review, or Show Unfamiliar Words).
+    public Job? LastJob { get; set; }
+
     void Set(Status? s)
     {
+        if (s is not null) LastJob = s.Job;
         if (Current is null && s is not null) Running++;
         if (Current is not null && s is null) Running--;
         Current = s;

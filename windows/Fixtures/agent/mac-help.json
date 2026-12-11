@@ -759,6 +759,110 @@
             "readOnly": false
         },
         {
+            "description": "Replace one paragraph's text, as Edit Paragraph\u2026 does (one undo step; speakers, tones and delivery stay with each line). Works even while the window's manuscript is locked. Refused if it would lose a line the narrator assigned. Example: innervoice text edit --chapter 3 --paragraph 12 --text \"She walked the long way home.\" --json",
+            "destructive": false,
+            "inputSchema": {
+                "properties": {
+                    "chapter": {
+                        "description": "the chapter number in the paragraph's ref (Ch 3 \u00b612 \u2192 3)",
+                        "type": "integer"
+                    },
+                    "paragraph": {
+                        "description": "the paragraph number in its ref (Ch 3 \u00b612 \u2192 12)",
+                        "type": "integer"
+                    },
+                    "project": {
+                        "description": "the project: its name, path or id from `innervoice projects list` (default: the frontmost)",
+                        "type": "string"
+                    },
+                    "text": {
+                        "description": "the paragraph's new text",
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "chapter",
+                    "paragraph",
+                    "text"
+                ],
+                "type": "object"
+            },
+            "name": "text edit",
+            "readOnly": false
+        },
+        {
+            "description": "List the paragraphs corrected in this book, oldest first. Returns `edits` (id, ref, before, after, date). Example: innervoice text edits --json",
+            "destructive": false,
+            "inputSchema": {
+                "properties": {
+                    "limit": {
+                        "description": "at most this many (default 50)",
+                        "type": "integer"
+                    },
+                    "offset": {
+                        "description": "skip this many, for the next page",
+                        "type": "integer"
+                    },
+                    "project": {
+                        "description": "the project: its name, path or id from `innervoice projects list` (default: the frontmost)",
+                        "type": "string"
+                    }
+                },
+                "required": [],
+                "type": "object"
+            },
+            "name": "text edits",
+            "readOnly": true
+        },
+        {
+            "description": "Put an edited paragraph back as it was before an edit (by the edit's id from `text edits`), or every edit with --all. Example: innervoice text revert 1a2b3c4d --json",
+            "destructive": false,
+            "inputSchema": {
+                "properties": {
+                    "all": {
+                        "description": "revert every edit",
+                        "type": "boolean"
+                    },
+                    "id": {
+                        "description": "the edit's id",
+                        "type": "string"
+                    },
+                    "project": {
+                        "description": "the project: its name, path or id from `innervoice projects list` (default: the frontmost)",
+                        "type": "string"
+                    }
+                },
+                "required": [],
+                "type": "object"
+            },
+            "name": "text revert",
+            "readOnly": false
+        },
+        {
+            "description": "Find Unfamiliar Words, as the Pronunciations page does: words the book language's dictionary doesn't know go in the guide; with AI Guess the model then keeps the ones a listener wouldn't know, with an origin and a suggested sayItAs. AI Guess runs in the background (see `status`). Example: innervoice pronunciations unfamiliar --language en_ZA --json",
+            "destructive": false,
+            "inputSchema": {
+                "properties": {
+                    "language": {
+                        "description": "set the book language first (a locale ID like en_ZA)",
+                        "type": "string"
+                    },
+                    "mode": {
+                        "description": "set Unfamiliar Words first: off, dictionary or ai",
+                        "type": "string"
+                    },
+                    "project": {
+                        "description": "the project: its name, path or id from `innervoice projects list` (default: the frontmost)",
+                        "type": "string"
+                    }
+                },
+                "required": [],
+                "type": "object"
+            },
+            "name": "pronunciations unfamiliar",
+            "readOnly": false
+        },
+        {
             "description": "Export a Narrator Script, the tagged manuscript, the cast list or the pronunciation guide, as File \u203a Export\u2026 does, to a file. Example: innervoice export --kind narrator-script --narrator Ana --format pdf --out ~/Desktop/Ana.pdf --json",
             "destructive": false,
             "inputSchema": {

@@ -12,6 +12,7 @@ enum AgentCommands {
         list += characters
         list += ai
         list += pronunciations
+        list += textEditing
         list += output
         list += models
         return list
@@ -492,6 +493,87 @@ enum AgentCommands {
         },
     ] }
 
+    // MARK: Text edits
+
+    /// The paragraph at "Ch <chapter> ¶<paragraph>" (1-based, as `ref` reads everywhere).
+    private static func paragraphAt(_ args: Args, _ document: InnerVoiceDocument) throws -> Paragraph {
+        let c = try args.int("chapter", default: 0), n = try args.int("paragraph", default: 0)
+        guard document.project.chapters.indices.contains(c - 1), document.project.chapters[c - 1].paragraphs.indices.contains(n - 1) else {
+            throw AgentError.usage("no paragraph Ch \(c) ¶\(n)")
+        }
+        return document.project.chapters[c - 1].paragraphs[n - 1]
+    }
+
+    private static func editJSON(_ e: TextEdit, _ document: InnerVoiceDocument) -> JSONObject {
+        ["id": short(e.id), "ref": document.index.reference(e.paragraphID), "before": e.before, "after": e.after,
+         "date": ISO8601DateFormatter().string(from: e.date)]
+    }
+
+    private static var textEditing: [AgentCommand] { [
+        AgentCommand(name: "text edit", summary: "Replace one paragraph's text, as Edit Paragraph… does (one undo step; speakers, tones and delivery stay with each line). Works even while the window's manuscript is locked. Refused if it would lose a line the narrator assigned.",
+                     params: [.init(name: "chapter", kind: .integer, required: true, help: "the chapter number in the paragraph's ref (Ch 3 ¶12 → 3)"),
+                              .init(name: "paragraph", kind: .integer, required: true, help: "the paragraph number in its ref (Ch 3 ¶12 → 12)"),
+                              .init(name: "text", required: true, help: "the paragraph's new text"),
+                              projectParam],
+                     example: "innervoice text edit --chapter 3 --paragraph 12 --text \"She walked the long way home.\" --json") { args in
+            let (entry, document) = try project(args)
+            let para = try paragraphAt(args, document)
+            if let refusal = document.editParagraph(para.id, to: try args.required("text"), undoManager: entry.undoManager) {
+                throw AgentError.usage(TextLock.refusalText(refusal))
+            }
+            return ["project": entry.name, "ref": document.index.reference(para.id), "edits": (document.project.textEdits ?? []).count]
+        },
+        AgentCommand(name: "text edits", summary: "List the paragraphs corrected in this book, oldest first. Returns `edits` (id, ref, before, after, date).",
+                     params: [.init(name: "limit", kind: .integer, help: "at most this many (default 50)"),
+                              .init(name: "offset", kind: .integer, help: "skip this many, for the next page"),
+                              projectParam],
+                     example: "innervoice text edits --json", readOnly: true) { args in
+            let (entry, document) = try project(args)
+            return try page(document.project.textEdits ?? [], args, key: "edits", extra: ["project": entry.name]) { editJSON($0, document) }
+        },
+        AgentCommand(name: "text revert", summary: "Put an edited paragraph back as it was before an edit (by the edit's id from `text edits`), or every edit with --all.",
+                     params: [.init(name: "id", positional: true, help: "the edit's id"),
+                              .init(name: "all", kind: .boolean, help: "revert every edit"),
+                              projectParam],
+                     example: "innervoice text revert 1a2b3c4d --json") { args in
+            let (entry, document) = try project(args)
+            if try args.bool("all") == true {
+                let failed = document.revertAllEdits(undoManager: entry.undoManager)
+                return ["project": entry.name, "kept": failed, "edits": (document.project.textEdits ?? []).count]
+            }
+            let id = try args.required("id").lowercased()
+            guard let edit = (document.project.textEdits ?? []).first(where: { short($0.id) == id || $0.id.uuidString.lowercased() == id }) else {
+                throw AgentError.usage("no edit \(id); see `innervoice text edits`")
+            }
+            if let refusal = document.revertEdit(edit, undoManager: entry.undoManager) { throw AgentError.usage(TextLock.refusalText(refusal)) }
+            return ["project": entry.name, "ref": document.index.reference(edit.paragraphID), "edits": (document.project.textEdits ?? []).count]
+        },
+        AgentCommand(name: "pronunciations unfamiliar", summary: "Find Unfamiliar Words, as the Pronunciations page does: words the book language's dictionary doesn't know go in the guide; with AI Guess the model then keeps the ones a listener wouldn't know, with an origin and a suggested sayItAs. AI Guess runs in the background (see `status`).",
+                     params: [.init(name: "language", help: "set the book language first (a locale ID like en_ZA)"),
+                              .init(name: "mode", help: "set Unfamiliar Words first: off, dictionary or ai"),
+                              projectParam],
+                     example: "innervoice pronunciations unfamiliar --language en_ZA --json") { args in
+            let (entry, document) = try project(args)
+            let language = args.string("language")
+            let mode = try args.string("mode").map { m in
+                guard let v = UnfamiliarWordsMode(rawValue: m) else { throw AgentError.usage("mode is off, dictionary or ai") }
+                return v
+            }
+            if language != nil || mode != nil {
+                document.updateSettings("Change Unfamiliar Words", undoManager: entry.undoManager) { s in
+                    if let language { s.bookLanguage = language }
+                    if let mode { s.unfamiliarWords = mode }
+                }
+            }
+            guard document.project.settings.unfamiliarMode != .off else { throw AgentError.usage("Unfamiliar Words is off for this book; pass --mode dictionary or ai") }
+            guard !document.tagging.isRunning, !document.claude.isRunning else { throw AgentError.usage("the AI is busy with this book; try again when `status` shows no job") }
+            let before = document.project.pronunciations.count
+            document.tagging.findUnfamiliarWords(undoManager: entry.undoManager)
+            return ["project": entry.name, "language": document.project.settings.language, "mode": document.project.settings.unfamiliarMode.rawValue,
+                    "added": document.project.pronunciations.count - before, "running": document.tagging.isRunning]
+        },
+    ] }
+
     // MARK: Pronunciations
 
     private static var pronunciations: [AgentCommand] { [
@@ -875,7 +957,7 @@ enum AgentCommands {
     private static func pronunciationJSON(_ p: Pronunciation, _ document: InnerVoiceDocument) -> JSONObject {
         ["id": short(p.id), "term": p.term, "sayItAs": p.sayItAs, "notes": p.notes, "confirmed": p.confirmed, "matchCase": p.matchCase,
          "occurrences": p.occurrences, "first": p.firstParagraphID.map { document.index.reference($0) } ?? NSNull(),
-         "hasSample": p.audioFile != nil, "dismissed": p.dismissed, "source": "book"]
+         "hasSample": p.audioFile != nil, "dismissed": p.dismissed, "origin": p.origin ?? NSNull(), "source": "book"]
     }
 
     private static func listedJSON(_ e: ListedPronunciation) -> JSONObject {
@@ -884,7 +966,8 @@ enum AgentCommands {
 
     private static func jobJSON(_ document: InnerVoiceDocument) -> Any {
         guard let s = document.tagging.status else { return NSNull() }
-        return ["job": s.job == .tagging ? "tag speakers" : "build summaries", "progress": (s.progress * 100).rounded() / 100, "message": s.message]
+        let job = switch s.job { case .tagging: "tag speakers"; case .summaries: "build summaries"; case .unfamiliar: "find unfamiliar words" }
+        return ["job": job, "progress": (s.progress * 100).rounded() / 100, "message": s.message]
     }
 
     private static func jobWords(_ document: InnerVoiceDocument) -> String {

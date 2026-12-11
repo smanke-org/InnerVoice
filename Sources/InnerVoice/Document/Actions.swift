@@ -317,6 +317,13 @@ final class Workspace {
     var exchange: [Exchange.Proposal] = []
     var showInspector = true
     var showExport = false
+    /// Allow Editing: the manuscript can be changed (Edit Paragraph, Delete Text). Locked when
+    /// a window opens unless Settings › Manuscript says otherwise; never saved in the book.
+    var editingAllowed = TextLock.openUnlocked
+    /// Book › Text Edits…
+    var showTextEdits = false
+    /// The kind Export… starts on when opened from a page (nil: the last one).
+    var exportPreset: Exporter.Kind?
     var showModelSheet = false
     /// What the model sheet's button does: Tag Speakers, Build Summaries, or just keep the choice.
     var modelSheetJob: ModelSheetJob = .choose

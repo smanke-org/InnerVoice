@@ -270,6 +270,36 @@ public static class AgentCommands
                 ProjectParam,
             ],
         },
+        new("text edit", "Replace one paragraph's text, as Edit Paragraph… does (one undo step; speakers, tones and delivery stay with each line). Works even while the window's manuscript is locked. Refused if it would lose a line the narrator assigned.", "innervoice text edit --chapter 3 --paragraph 12 --text \"She walked the long way home.\" --json") {
+            Params = [
+                new Param("chapter", ParamKind.Integer, Required: true, Help: "the chapter number in the paragraph's ref (Ch 3 ¶12 → 3)"),
+                new Param("paragraph", ParamKind.Integer, Required: true, Help: "the paragraph number in its ref (Ch 3 ¶12 → 12)"),
+                new Param("text", Required: true, Help: "the paragraph's new text"),
+                ProjectParam,
+            ],
+        },
+        new("text edits", "List the paragraphs corrected in this book, oldest first. Returns `edits` (id, ref, before, after, date).", "innervoice text edits --json") {
+            ReadOnly = true,
+            Params = [
+                new Param("limit", ParamKind.Integer, Help: "at most this many (default 50)"),
+                new Param("offset", ParamKind.Integer, Help: "skip this many, for the next page"),
+                ProjectParam,
+            ],
+        },
+        new("text revert", "Put an edited paragraph back as it was before an edit (by the edit's id from `text edits`), or every edit with --all.", "innervoice text revert 1a2b3c4d --json") {
+            Params = [
+                new Param("id", Positional: true, Help: "the edit's id"),
+                new Param("all", ParamKind.Boolean, Help: "revert every edit"),
+                ProjectParam,
+            ],
+        },
+        new("pronunciations unfamiliar", "Find Unfamiliar Words, as the Pronunciations page does: words the book language's dictionary doesn't know go in the guide; with AI Guess the model then keeps the ones a listener wouldn't know, with an origin and a suggested sayItAs. AI Guess runs in the background (see `status`).", "innervoice pronunciations unfamiliar --language en_ZA --json") {
+            Params = [
+                new Param("language", Help: "set the book language first (a locale ID like en_ZA)"),
+                new Param("mode", Help: "set Unfamiliar Words first: off, dictionary or ai"),
+                ProjectParam,
+            ],
+        },
         new("export", "Export a Narrator Script, the tagged manuscript, the cast list or the pronunciation guide, as File › Export… does, to a file.", "innervoice export --kind narrator-script --narrator Ana --format pdf --out ~/Desktop/Ana.pdf --json") {
             Params = [
                 new Param("kind", Required: true, Help: "narrator-script, manuscript, cast or pronunciations"),

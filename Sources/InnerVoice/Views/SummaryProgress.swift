@@ -78,6 +78,18 @@ struct BackgroundAIBar: View {
                 .padding(Space.md)
                 .frame(maxWidth: .infinity)
                 .background(.bar)
+            } else if let s = tagging.status, s.job == .unfamiliar {
+                HStack(alignment: .center, spacing: Space.md) {
+                    Image(systemName: "sparkles").foregroundStyle(.tint)
+                    bar(title: s.message, detail: "Which words a listener wouldn’t know, where each comes from, and how to say it", value: s.progress)
+                        .frame(maxWidth: 420, alignment: .leading)
+                    Spacer(minLength: 0)
+                    Button("Stop") { tagging.stop() }
+                        .help("Stop. Words looked up so far are kept.")
+                }
+                .padding(Space.md)
+                .frame(maxWidth: .infinity)
+                .background(.bar)
             } else if tagging.status == nil, let done = tagging.finished {
                 HStack(spacing: Space.md) {
                     Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)

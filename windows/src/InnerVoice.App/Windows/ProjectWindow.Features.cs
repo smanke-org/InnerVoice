@@ -60,6 +60,14 @@ public sealed partial class ProjectWindow
     void AddBookItems(MenuItem book)
     {
         book.Items.Add(new Separator());
+        // Allow Editing (per window, never saved) and the paragraphs corrected with it.
+        var editing = Item("Allow _Editing", "Ctrl+Alt+E", () => Workspace.EditingAllowed = !Workspace.EditingAllowed);
+        editing.ToggleType = MenuItemToggleType.CheckBox;
+        ToolTip.SetTip(editing, "Unlock this window's manuscript to fix a typo: double-click a paragraph, or select text and press Delete");
+        book.SubmenuOpened += (_, _) => editing.IsChecked = Workspace.EditingAllowed;
+        book.Items.Add(editing);
+        book.Items.Add(Item("Te_xt Edits…", null, () => TextEditsWindow.Show(this, Document, Workspace)));
+        book.Items.Add(new Separator());
         book.Items.Add(Typed(Item("_Narrators…", null, () => NarratorsWindow.Show(this, Document)), p => p.ShowsNarrationTools));
         book.Items.Add(Item("_Next Line That Needs You", "Ctrl+Down", () => { Workspace.Go(PageKind.Manuscript); (Get(PageKind.Manuscript) as ManuscriptPage)?.NextNeedingYou(1); }));
         book.Items.Add(Item("Pre_vious Line That Needs You", "Ctrl+Up", () => { Workspace.Go(PageKind.Manuscript); (Get(PageKind.Manuscript) as ManuscriptPage)?.NextNeedingYou(-1); }));

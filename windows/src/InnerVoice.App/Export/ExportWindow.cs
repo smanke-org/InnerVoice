@@ -19,11 +19,13 @@ public sealed class ExportWindow : Window
     readonly StackPanel content = new() { Margin = new Thickness(Look.Xl), Spacing = Look.Lg };
     string? error;
 
-    public static Task Show(Window owner, ProjectDocument document) => new ExportWindow(document).ShowDialog(owner);
+    /// `preset`: start on this kind (the Pronunciations page's Export Prep Sheet…).
+    public static Task Show(Window owner, ProjectDocument document, Exporter.Kind? preset = null) => new ExportWindow(document, preset).ShowDialog(owner);
 
-    public ExportWindow(ProjectDocument document)
+    public ExportWindow(ProjectDocument document, Exporter.Kind? preset = null)
     {
         this.document = document;
+        if (preset is { } kind) options.Kind = kind;
         Title = "Export";
         Width = 520;
         SizeToContent = SizeToContent.Height;

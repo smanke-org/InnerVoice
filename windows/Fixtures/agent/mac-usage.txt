@@ -304,6 +304,47 @@ Say how to pronounce a term, as typing in the Pronunciations list does. Adds the
   --project     the project: its name, path or id from `innervoice projects list` (default: the frontmost)
 
 Example: innervoice pronunciations set Kerensa --say-it-as "keh-REN-sah" --json
+=== text edit
+Replace one paragraph's text, as Edit Paragraph… does (one undo step; speakers, tones and delivery stay with each line). Works even while the window's manuscript is locked. Refused if it would lose a line the narrator assigned.
+
+  innervoice text edit --chapter <integer> --paragraph <integer> --text <string> [--project <string>]
+
+  --chapter     the chapter number in the paragraph's ref (Ch 3 ¶12 → 3)
+  --paragraph   the paragraph number in its ref (Ch 3 ¶12 → 12)
+  --text        the paragraph's new text
+  --project     the project: its name, path or id from `innervoice projects list` (default: the frontmost)
+
+Example: innervoice text edit --chapter 3 --paragraph 12 --text "She walked the long way home." --json
+=== text edits
+List the paragraphs corrected in this book, oldest first. Returns `edits` (id, ref, before, after, date).
+
+  innervoice text edits [--limit <integer>] [--offset <integer>] [--project <string>]
+
+  --limit       at most this many (default 50)
+  --offset      skip this many, for the next page
+  --project     the project: its name, path or id from `innervoice projects list` (default: the frontmost)
+
+Example: innervoice text edits --json
+=== text revert
+Put an edited paragraph back as it was before an edit (by the edit's id from `text edits`), or every edit with --all.
+
+  innervoice text revert [<id>] [--all] [--project <string>]
+
+  id            the edit's id
+  --all         revert every edit
+  --project     the project: its name, path or id from `innervoice projects list` (default: the frontmost)
+
+Example: innervoice text revert 1a2b3c4d --json
+=== pronunciations unfamiliar
+Find Unfamiliar Words, as the Pronunciations page does: words the book language's dictionary doesn't know go in the guide; with AI Guess the model then keeps the ones a listener wouldn't know, with an origin and a suggested sayItAs. AI Guess runs in the background (see `status`).
+
+  innervoice pronunciations unfamiliar [--language <string>] [--mode <string>] [--project <string>]
+
+  --language    set the book language first (a locale ID like en_ZA)
+  --mode        set Unfamiliar Words first: off, dictionary or ai
+  --project     the project: its name, path or id from `innervoice projects list` (default: the frontmost)
+
+Example: innervoice pronunciations unfamiliar --language en_ZA --json
 === export
 Export a Narrator Script, the tagged manuscript, the cast list or the pronunciation guide, as File › Export… does, to a file.
 

@@ -33,6 +33,10 @@ and --project <name or path> where it works on one project (default: the frontmo
   pronunciations computer import  Add words to This Mac's list from a CSV, text (word = how to say it) or InnerVoice JSON file.
   pronunciations computer export  Save This Mac's list to a file: CSV (opens in Numbers and Excel) or JSON, by the file's extension.
   pronunciations set              Say how to pronounce a term, as typing in the Pronunciations list does.
+  text edit                       Replace one paragraph's text, as Edit Paragraph… does (one undo step; speakers, tones and delivery stay with each line).
+  text edits                      List the paragraphs corrected in this book, oldest first.
+  text revert                     Put an edited paragraph back as it was before an edit (by the edit's id from `text edits`), or every edit with --all.
+  pronunciations unfamiliar       Find Unfamiliar Words, as the Pronunciations page does: words the book language's dictionary doesn't know go in the guide; with AI Guess the model then keeps the ones a listener wouldn't know, with an origin and a suggested sayItAs.
   export                          Export a Narrator Script, the tagged manuscript, the cast list or the pronunciation guide, as File › Export… does, to a file.
   model list                      List the models InnerVoice can use, with advice for this Mac's memory.
   model select                    Choose the model Tag Speakers and Build Summaries use, as Use This Model does: a downloaded model's id, "apple" for Apple's on-device model, or the path to your own .gguf file.

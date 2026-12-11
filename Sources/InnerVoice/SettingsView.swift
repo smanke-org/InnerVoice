@@ -72,6 +72,17 @@ struct ManuscriptSettings: View {
                 .foregroundStyle(.secondary)
         }
         Section {
+            Toggle("Open manuscripts with editing allowed", isOn: Binding(
+                get: { ReadingStyle.store.bool(forKey: TextLock.openUnlockedKey) },
+                set: { ReadingStyle.store.set($0, forKey: TextLock.openUnlockedKey) }))
+        } header: {
+            Text("Editing")
+        } footer: {
+            Text("Off: each manuscript opens read-only, so a stray key can’t change it. Click Allow Editing in the toolbar to fix a typo.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        Section {
             Text("Highlight, Outline or Underline, the Unsure level and showing speakers in the margin are saved with each project. Change them in the View menu or the toolbar.")
                 .font(.callout)
                 .foregroundStyle(.secondary)

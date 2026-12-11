@@ -4,6 +4,7 @@ import Foundation
 public enum ProjectBuilder {
     public static func make(from book: ImportedBook, fileName: String) -> Project {
         var project = Project(title: book.title, author: book.author, sourceFileName: fileName, chapters: book.chapters)
+        project.sourceCheck = book.sourceCheck
         project.lines = DialogueFinder.findAll(in: book.chapters)
         RuleAttribution.apply(to: &project)
         ToneRules.apply(to: &project)
@@ -22,7 +23,7 @@ public enum PronunciationFinder {
     /// `isKnownWord` says whether a lowercase word is in the dictionary (the app passes the
     /// system spell checker). Capitalized words that appear mid-sentence and aren't
     /// dictionary words, and repeated non-dictionary lowercase words, are candidates.
-    public static func candidates(in project: Project, isKnownWord: (String) -> Bool) -> [Candidate] {
+    public static func candidates(in project: Project, isKnownWord: (String) -> Bool, minLowercaseCount: Int = 2) -> [Candidate] {
         var counts: [String: Int] = [:]
         var first: [String: UUID] = [:]
         var midSentenceCapital: Set<String> = []
@@ -57,7 +58,7 @@ public enum PronunciationFinder {
                 // A name that is also an everyday word ("Will", "Rose") is usually said as written.
                 if isKnownWord(lower) || isKnownWord(word) { continue }
             } else {
-                guard count >= 2, !isKnownWord(lower), counts[word.prefix(1).uppercased() + word.dropFirst()] == nil else { continue }
+                guard count >= minLowercaseCount, !isKnownWord(lower), counts[word.prefix(1).uppercased() + word.dropFirst()] == nil else { continue }
             }
             guard !seenLower.contains(lower) else { continue }
             seenLower.insert(lower)
@@ -67,8 +68,8 @@ public enum PronunciationFinder {
     }
 
     /// Adds new candidates to the project's list, keeping the narrator's entries and dismissals.
-    public static func refresh(_ project: inout Project, isKnownWord: (String) -> Bool) {
-        let found = candidates(in: project, isKnownWord: isKnownWord)
+    public static func refresh(_ project: inout Project, isKnownWord: (String) -> Bool, minLowercaseCount: Int = 2) {
+        let found = candidates(in: project, isKnownWord: isKnownWord, minLowercaseCount: minLowercaseCount)
         var byTerm = Dictionary(project.pronunciations.enumerated().map { ($1.term.lowercased(), $0) }, uniquingKeysWith: { a, _ in a })
         for c in found {
             if let i = byTerm[c.term.lowercased()] {

@@ -33,6 +33,7 @@ public static partial class AgentHandlers
         AddCharacters(Add);
         AddAI(Add);
         AddOutput(Add);
+        AddTextEditing(Add);
         AddModels(Add);
         return map;
     }
@@ -236,7 +237,7 @@ public static partial class AgentHandlers
     {
         ["id"] = Short(p.Id), ["term"] = p.Term, ["sayItAs"] = p.SayItAs, ["notes"] = p.Notes, ["confirmed"] = p.Confirmed, ["matchCase"] = p.MatchCase,
         ["occurrences"] = p.Occurrences, ["first"] = p.FirstParagraphID is { } id ? d.Index.Reference(id) : null,
-        ["hasSample"] = p.AudioFile is not null, ["dismissed"] = p.Dismissed, ["source"] = "book",
+        ["hasSample"] = p.AudioFile is not null, ["dismissed"] = p.Dismissed, ["origin"] = p.Origin, ["source"] = "book",
     };
 
     /// One of This PC's pronunciations (or the book's copy of another computer's).
@@ -259,6 +260,7 @@ public static partial class AgentHandlers
     {
         AIRunner.Job.Tagging => "tag speakers",
         AIRunner.Job.Summaries => "build summaries",
+        AIRunner.Job.Unfamiliar => "find unfamiliar words",
         _ => "claude",
     };
 
@@ -266,6 +268,7 @@ public static partial class AgentHandlers
     {
         AIRunner.Job.Summaries => "building summaries",
         AIRunner.Job.Claude => "running Claude",
+        AIRunner.Job.Unfamiliar => "looking up unfamiliar words",
         _ => "tagging speakers",
     };
 

@@ -136,6 +136,7 @@ struct StatusBanners: View {
     var body: some View {
         let tagging = document.tagging
         VStack(spacing: 0) {
+            SourceCheckBanner(document: document, workspace: workspace)
             if let status = tagging.status {
                 banner(symbol: "sparkles", tint: .accentColor) {
                     VStack(alignment: .leading, spacing: Space.xs) {
@@ -159,13 +160,27 @@ struct StatusBanners: View {
                 banner(symbol: "checkmark.circle.fill", tint: .green) {
                     Text(finished)
                 } actions: {
-                    if document.project.linesNeedingYou > 0 {
+                    if tagging.lastRun == .unfamiliar {
+                        Button("Show Unfamiliar Words") {
+                            tagging.finished = nil
+                            workspace.page = .pronunciations
+                        }
+                    } else if document.project.linesNeedingYou > 0 {
                         Button("Show Lines That Need You") {
                             tagging.finished = nil
                             NextLine.go(document: document, workspace: workspace, forward: true)
                         }
                     }
                     Button("Dismiss") { tagging.finished = nil }
+                }
+            } else if let message = workspace.message {
+                banner(symbol: "info.circle.fill", tint: .secondary) {
+                    Text(message)
+                } actions: {
+                    if !workspace.editingAllowed, message.contains("Allow Editing") {
+                        Button("Allow Editing") { workspace.editingAllowed = true; workspace.message = nil }
+                    }
+                    Button("Dismiss") { workspace.message = nil }
                 }
             } else if stepsHidden, document.project.lastTagged == nil, !document.project.lines.isEmpty {
                 banner(symbol: "sparkles", tint: .accentColor) {
@@ -182,6 +197,7 @@ struct StatusBanners: View {
             }
         }
         .animation(.easeOut(duration: 0.2), value: tagging.status?.message)
+        .onChange(of: workspace.editingAllowed) { if workspace.message?.contains("Allow Editing") == true { workspace.message = nil } }
     }
 
     private func banner<Content: View, Actions: View>(symbol: String, tint: Color, @ViewBuilder content: () -> Content,

@@ -90,6 +90,12 @@ public sealed class BookIndex
     public string Reference(Guid paragraphID) =>
         Positions.TryGetValue(paragraphID, out var p) ? $"Ch {p.Chapter + 1} ¶{p.Paragraph + 1}" : "—";
 
+    /// "Chapter 6 · ¶26": the chapter's own title, as its heading reads, then the paragraph
+    /// (1-based), like the Mac's `titledReference`.
+    public string TitledReference(Guid paragraphID, Project project) =>
+        Positions.TryGetValue(paragraphID, out var p) && p.Chapter >= 0 && p.Chapter < project.Chapters.Count
+            ? $"{project.Chapters[p.Chapter].ShownTitle()} · ¶{p.Paragraph + 1}" : "—";
+
     /// Main characters (over 15% of all lines) start hidden in the index.
     public bool ShowsInIndexByDefault(Guid characterID)
     {

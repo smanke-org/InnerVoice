@@ -8,6 +8,8 @@ public struct RawBlock: Hashable, Sendable {
     public var headingLevel: Int?
     public var isBlockQuote: Bool
     public var isCentered: Bool
+    /// The PDF page this block's text was partly read from by text recognition (1-based).
+    public var repairedPage: Int?
 
     public init(text: String, italic: [TextSpan] = [], headingLevel: Int? = nil,
                 isBlockQuote: Bool = false, isCentered: Bool = false) {
@@ -24,6 +26,8 @@ public struct ImportedBook: Sendable {
     public var title: String
     public var author: String
     public var chapters: [Chapter]
+    /// A PDF's text checked against its page images (nil for other formats).
+    public var sourceCheck: SourceCheck?
 
     public init(title: String, author: String = "", chapters: [Chapter]) {
         self.title = title
@@ -98,7 +102,9 @@ public enum ChapterDetector {
             }
             pendingSubtitle = false
             let style: Paragraph.Style = isSceneBreak(block.text) ? .sceneBreak : (block.isBlockQuote ? .blockQuote : .body)
-            current.paragraphs.append(Paragraph(text: block.text, style: style, italic: block.italic))
+            var paragraph = Paragraph(text: block.text, style: style, italic: block.italic)
+            paragraph.repairedFromPage = block.repairedPage
+            current.paragraphs.append(paragraph)
         }
         if !current.paragraphs.isEmpty { chapters.append(current) }
         // A title page (a few short lines before Chapter 1) is not worth a chapter of its own.
