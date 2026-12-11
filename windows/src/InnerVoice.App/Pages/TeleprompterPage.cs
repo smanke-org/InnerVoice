@@ -1,24 +1,39 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Documents;
+using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Interactivity;
+using Avalonia.Threading;
 using InnerVoice.App.Document;
+using InnerVoice.App.Speech;
 using InnerVoice.App.UI;
 using InnerVoice.Core;
 
 namespace InnerVoice.App.Pages;
 
 /// The teleprompter for the booth: one paragraph at a time in large type, the speaker's
-/// color and voice cue, the next speaker below. Space or → moves on, ← goes back; foot pedals
-/// that send keys work too. It opens where the narrator left off in this book (remembered on
-/// this PC, in the app's settings). InnerVoice doesn't record sound.
+/// color and voice cue, the next speaker below. The narrator's Next and Previous keys
+/// (Settings › Teleprompter; Space and ← unless changed, or a recorded pedal or clicker key) are
+/// caught on the way down (tunneling), so they never type or press a focused button. Follow My
+/// Voice (VoiceFollow) moves on as the narrator reads; the keys still nudge it. It opens where
+/// the narrator left off in this book (remembered on this PC). InnerVoice doesn't record sound.
 public sealed class TeleprompterPage : Page
 {
     public override PageKind Kind => PageKind.Teleprompter;
     readonly StackPanel toolbar;
+    readonly VoiceFollow follow = new();
     Guid? shownParagraph;
+    int shownIndex;
+    // The parts Follow My Voice updates without rebuilding the page.
+    SelectableTextBlock? currentText;
+    ScrollViewer? scroller;
+    ContentControl? statusHost;
+    ToggleButton? followButton;
+    List<Line> currentLines = [];
+    Paragraph? currentParagraph;
 
     public TeleprompterPage(ProjectDocument document, Workspace workspace) : base(document, workspace)
     {
@@ -27,6 +42,14 @@ public sealed class TeleprompterPage : Page
         var larger = Ui.Button("A+", () => AppSettings.Update(s => s.RecordFontSize = Math.Min(64, s.RecordFontSize + 4)), tip: "Bigger text");
         toolbar = Ui.Row(Look.Sm, smaller, larger);
         AppSettings.Changed += () => Refresh(false);
+        AddHandler(KeyDownEvent, TunnelKeyDown, RoutingStrategies.Tunnel);
+        AddHandler(KeyUpEvent, TunnelKeyUp, RoutingStrategies.Tunnel);
+        follow.OnParagraph = index =>
+        {
+            var all = All();
+            if (index < all.Count) { Remember(all[index].Paragraph.Id); Refresh(false); }
+        };
+        follow.Changed += FollowChanged;
         Refresh(true);
     }
 
@@ -84,6 +107,12 @@ public sealed class TeleprompterPage : Page
     public override void Refresh(bool textChanged)
     {
         var all = All();
+        if (textChanged && follow.IsOn)
+        {
+            // The text changed under the follower: cut it into words again.
+            follow.Stop();
+            if (AppSettings.Current.TeleprompterFollowVoice) StartFollowing();
+        }
         if (all.Count == 0)
         {
             shownParagraph = null;
@@ -93,6 +122,7 @@ public sealed class TeleprompterPage : Page
         int i = CurrentIndex(all);
         var chapterIndex = all[i].Chapter;
         shownParagraph = all[i].Paragraph.Id;
+        shownIndex = i;
 
         var root = new DockPanel { Background = Look.Brush(Look.Paper) };
         var header = PositionHeader(all, i, chapterIndex);
@@ -135,7 +165,10 @@ public sealed class TeleprompterPage : Page
             foreach (var id in speakers) chips.Children.Add(SpeakerChip(id));
             col.Children.Add(chips);
         }
-        col.Children.Add(Colored(current, lines, size, family));
+        currentParagraph = current;
+        currentLines = lines;
+        currentText = Colored(current, lines, size, family, ReadTo(i, current));
+        col.Children.Add(currentText);
         if (next is not null)
         {
             var nextSpeakers = UniqueSpeakers(index.LinesIn(next.Id).Select(x => p.Lines[x]).ToList());
@@ -144,8 +177,12 @@ public sealed class TeleprompterPage : Page
                     + (p.Settings.CastingStyle is not null && Document.Shades().TryGetValue(s, out var sh) && sh.Cue is { } cue ? $" ({cue})" : ""))), 12, FontWeight.SemiBold, Look.Brush(Look.SecondaryInk)),
                 new TextBlock { Text = next.Text, FontFamily = family, FontSize = size * 0.55, Foreground = Look.Brush(Look.TertiaryInk), TextWrapping = TextWrapping.Wrap, MaxLines = 2, TextTrimming = TextTrimming.WordEllipsis }));
         }
-        return Ui.Scroll(col);
+        scroller = Ui.Scroll(col);
+        return scroller;
     }
+
+    /// Follow My Voice: where the words still to read start in the shown paragraph.
+    int? ReadTo(int index, Paragraph p) => follow.Follower?.ReadOffset(index, p.Text.Length);
 
     static List<Guid> UniqueSpeakers(List<Line> lines)
     {
@@ -173,36 +210,74 @@ public sealed class TeleprompterPage : Page
     }
 
     /// The paragraph with each line tinted in its speaker's color.
-    Control Colored(Paragraph p, List<Line> lines, double size, FontFamily family)
+    SelectableTextBlock Colored(Paragraph p, List<Line> lines, double size, FontFamily family, int? readTo)
     {
         var tb = new SelectableTextBlock { FontFamily = family, FontSize = size, TextWrapping = TextWrapping.Wrap, LineHeight = size * 1.35, Foreground = Look.Brush(Look.Ink) };
+        tb.Inlines = Inlines(p, lines, readTo);
+        return tb;
+    }
+
+    /// Each line tinted in its speaker's color; with Follow My Voice, the words already read gray.
+    InlineCollection Inlines(Paragraph p, List<Line> lines, int? readTo)
+    {
+        int read = Math.Clamp(readTo ?? 0, 0, p.Text.Length);
+        var gray = Look.Brush(Look.SecondaryInk);
+        var inlines = new InlineCollection();
+        // Splits a stretch at the read point so the part already said is gray.
+        void Add(int start, int end, IBrush? background, bool italic)
+        {
+            foreach (var (a, b, isRead) in new[] { (start, Math.Min(end, Math.Max(start, read)), true), (Math.Max(start, read), end, false) })
+            {
+                if (b <= a) continue;
+                var run = new Run(p.Text[a..b]);
+                if (background is not null) run.Background = background;
+                if (italic) run.FontStyle = FontStyle.Italic;
+                if (isRead) run.Foreground = gray;
+                inlines.Add(run);
+            }
+        }
         var project = Document.Project;
         int cursor = 0;
-        var inlines = new InlineCollection();
         foreach (var line in lines.OrderBy(l => l.Range.Location))
         {
             int start = Math.Clamp(line.Range.Location, 0, p.Text.Length), end = Math.Clamp(line.Range.End, start, p.Text.Length);
             if (start < cursor) continue;
-            if (start > cursor) inlines.Add(new Run(p.Text[cursor..start]));
+            if (start > cursor) Add(cursor, start, null, false);
             var color = project.NeedsYou(line) ? Look.Attention : Look.Hex(project.Character(line.SpeakerID)?.ColorHex);
-            var run = new Run(p.Text[start..end]) { Background = Look.Brush(color.WithAlpha(0.22)) };
-            if (line.Kind == LineKind.Thought) run.FontStyle = FontStyle.Italic;
-            inlines.Add(run);
+            Add(start, end, Look.Brush(color.WithAlpha(0.22)), line.Kind == LineKind.Thought);
             cursor = end;
         }
-        if (cursor < p.Text.Length) inlines.Add(new Run(p.Text[cursor..]));
-        tb.Inlines = inlines;
-        return tb;
+        if (cursor < p.Text.Length) Add(cursor, p.Text.Length, null, false);
+        return inlines;
     }
 
     Control Controls()
     {
-        var previous = Ui.Button("‹ Previous", () => Move(-1), tip: "Go back a paragraph (←)");
-        var next = Ui.Button("Next ›", () => Move(1), primary: true, tip: "Next paragraph (Space or →)");
+        var s = AppSettings.Current;
+        var back = TeleprompterKeys.BackName(s.TeleprompterBackKey.ToString(), s.TeleprompterRecordedBack);
+        var previous = Ui.Button("‹ Previous", () => Move(-1), tip: back is null ? "Go back a paragraph" : $"Go back a paragraph ({back})");
+        var next = Ui.Button("Next ›", () => Move(1), primary: true, tip: $"Next paragraph ({TeleprompterKeys.NextName(s.RecordNextKey.ToString(), s.TeleprompterRecordedNext)})");
         var row = new DockPanel { Margin = new Thickness(Look.Xl, Look.Md) };
         var left = Ui.Row(Look.Md, previous, next);
         DockPanel.SetDock(left, Dock.Left);
         row.Children.Add(left);
+        followButton = new ToggleButton
+        {
+            Content = "Follow My Voice", IsChecked = s.TeleprompterFollowVoice, Focusable = false,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        ToolTip.SetTip(followButton, "Move on as you read aloud, using speech recognition on this PC. Nothing is recorded or sent.");
+        followButton.IsCheckedChanged += (_, _) =>
+        {
+            bool on = followButton.IsChecked == true;
+            if (on != AppSettings.Current.TeleprompterFollowVoice) AppSettings.Update(x => x.TeleprompterFollowVoice = on);
+            if (on && !follow.IsOn) StartFollowing();
+            else if (!on && follow.IsOn) follow.Stop();
+        };
+        statusHost = new ContentControl { VerticalAlignment = VerticalAlignment.Center, Content = FollowStatus() };
+        var right = Ui.Row(Look.Md, statusHost, followButton);
+        right.HorizontalAlignment = HorizontalAlignment.Right;
+        row.Children.Add(right);
         return new Border { Child = row, BorderBrush = Look.Brush(Look.Separator), BorderThickness = new Thickness(0, 1, 0, 0), Background = Look.Brush(Look.Chrome) };
     }
 
@@ -212,25 +287,103 @@ public sealed class TeleprompterPage : Page
         if (all.Count == 0) return;
         int next = Math.Clamp(CurrentIndex(all) + delta, 0, all.Count - 1);
         Remember(all[next].Paragraph.Id);
+        follow.Jump(next);
         Refresh(false);
         Focus();
     }
 
-    bool MatchesNext(Key key) => AppSettings.Current.RecordNextKey switch
+    /// What a key does here under the narrator's settings (Next, Back or nothing).
+    public static TeleprompterKeys.Action? ActionFor(Key key, KeyModifiers modifiers)
     {
-        NextKey.Down => key == Key.Down,
-        NextKey.PageDown => key == Key.PageDown,
-        NextKey.Return => key == Key.Enter,
-        _ => key == Key.Space,
-    };
-
-    protected override void OnKeyDown(KeyEventArgs e)
-    {
-        if (e.Source is TextBox) { base.OnKeyDown(e); return; }
-        if (MatchesNext(e.Key) || e.Key == Key.Right) { Move(1); e.Handled = true; }
-        else if (e.Key is Key.Left or Key.Up or Key.PageUp) { Move(-1); e.Handled = true; }
-        else base.OnKeyDown(e);
+        var s = AppSettings.Current;
+        return TeleprompterKeys.ActionFor(key.ToString(), (int)modifiers, s.RecordNextKey.ToString(), s.TeleprompterBackKey.ToString(),
+            s.TeleprompterRecordedNext, s.TeleprompterRecordedBack);
     }
+
+    /// The Teleprompter's keys, caught before the focused control sees them (a TextBox being
+    /// typed in keeps its keys). Held keys move once.
+    readonly HashSet<Key> held = [];
+
+    void TunnelKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Source is TextBox || ActionFor(e.Key, e.KeyModifiers) is not { } action) return;
+        e.Handled = true;
+        if (!held.Add(e.Key)) return;
+        Move(action == TeleprompterKeys.Action.Next ? 1 : -1);
+    }
+
+    void TunnelKeyUp(object? sender, KeyEventArgs e)
+    {
+        // A focused button clicks on Space's key up: swallow that too.
+        if (held.Remove(e.Key)) e.Handled = true;
+    }
+
+    // MARK: Follow My Voice
+
+    void StartFollowing()
+    {
+        var all = All();
+        if (all.Count == 0) return;
+        _ = follow.Start(all.Select(x => x.Paragraph.Text).ToList(), CurrentIndex(all));
+    }
+
+    /// The test's way in (no microphone in test runs).
+    public VoiceFollow Follow => follow;
+
+    void FollowChanged()
+    {
+        if (statusHost is not null) statusHost.Content = FollowStatus();
+        if (followButton is not null && followButton.IsChecked != AppSettings.Current.TeleprompterFollowVoice)
+            followButton.IsChecked = AppSettings.Current.TeleprompterFollowVoice;
+        if (currentText is null || currentParagraph is null) return;
+        currentText.Inlines = Inlines(currentParagraph, currentLines, ReadTo(shownIndex, currentParagraph));
+        // A long paragraph scrolls along as it's read.
+        if (scroller is { } sv && follow.Follower is { } f && f.Paragraph == shownIndex)
+        {
+            double fraction = f.FractionThroughParagraph;
+            Dispatcher.UIThread.Post(() =>
+            {
+                double room = sv.Extent.Height - sv.Viewport.Height;
+                if (room <= 0 || currentText.Bounds.Height <= sv.Viewport.Height) return;
+                double top = currentText.Bounds.Top + (currentText.Bounds.Height - sv.Viewport.Height) * fraction;
+                sv.Offset = new Vector(sv.Offset.X, Math.Clamp(top, 0, room));
+            }, DispatcherPriority.Background);
+        }
+    }
+
+    /// What Follow My Voice is doing, or the keys when it's off.
+    Control FollowStatus()
+    {
+        var s = AppSettings.Current;
+        switch (follow.Status)
+        {
+            case VoiceFollow.FollowStatus.Starting:
+                return Ui.Caption("Starting…");
+            case VoiceFollow.FollowStatus.Listening:
+                var listening = Ui.Text("● Listening", 12, FontWeight.SemiBold, Look.Brush(Look.Accent));
+                ToolTip.SetTip(listening, $"Following your voice on this PC. {TeleprompterKeys.NextName(s.RecordNextKey.ToString(), s.TeleprompterRecordedNext)} or Next still moves on by hand.");
+                return listening;
+            case VoiceFollow.FollowStatus.Lost:
+                var lost = Ui.Text("Lost My Place", 12, FontWeight.SemiBold, Look.Brush(Look.SecondaryInk));
+                ToolTip.SetTip(lost, "What it hears doesn't match the text near your place. Keep reading: it moves again as soon as it hears a few words in a row from the page. Next and Previous move it by hand.");
+                return lost;
+            case VoiceFollow.FollowStatus.Problem:
+                var text = Ui.Text(follow.ProblemText ?? "", 12, brush: Look.Brush(Look.SecondaryInk), wrap: TextWrapping.Wrap);
+                text.MaxWidth = 420;
+                if (follow.SettingsUri is not { } uri) return text;
+                var open = Ui.Button("Open Settings", () =>
+                {
+                    if (TopLevel.GetTopLevel(this) is { } top) _ = top.Launcher.LaunchUriAsync(new Uri(uri));
+                });
+                return Ui.Row(Look.Sm, text, open);
+            default:
+                var next = TeleprompterKeys.NextName(s.RecordNextKey.ToString(), s.TeleprompterRecordedNext);
+                var back = TeleprompterKeys.BackName(s.TeleprompterBackKey.ToString(), s.TeleprompterRecordedBack);
+                return Ui.Caption(back is null ? $"{next}: next" : $"{next}: next · {back}: back");
+        }
+    }
+
+    public override void Hidden() => follow.Stop();
 
     public override void Shown()
     {
@@ -240,6 +393,7 @@ public sealed class TeleprompterPage : Page
             Remember(c.Paragraph.Id);
             if (c.Paragraph.Id != shownParagraph) Refresh(false);
         }
+        if (AppSettings.Current.TeleprompterFollowVoice && !follow.IsOn) StartFollowing();
         Focus();
     }
 }

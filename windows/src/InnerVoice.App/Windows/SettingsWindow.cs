@@ -5,6 +5,7 @@ using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using InnerVoice.App.AI;
 using InnerVoice.App.UI;
+using InnerVoice.Core;
 using InnerVoice.Core.AI;
 
 namespace InnerVoice.App.Windows;
@@ -120,14 +121,57 @@ public sealed partial class SettingsWindow : Window
     {
         var s = AppSettings.Current;
         var pane = Pane();
-        pane.Children.Add(Choice("Next paragraph key", s.RecordNextKey,
-            [("Space", NextKey.Space), ("Down Arrow", NextKey.Down), ("Page Down", NextKey.PageDown), ("Enter", NextKey.Return)],
-            v => AppSettings.Update(x => x.RecordNextKey = v)));
-        pane.Children.Add(Ui.Caption("→ always moves on and ← goes back. Foot pedals that send keys work too: set the pedal to send the key above.", TextWrapping.Wrap));
         var size = new NumericUpDown { Minimum = 18, Maximum = 64, Value = (decimal)s.RecordFontSize, Increment = 2, Width = 140 };
         size.ValueChanged += (_, e) => { if (e.NewValue is { } v && (double)v != AppSettings.Current.RecordFontSize) AppSettings.Update(x => x.RecordFontSize = (double)v); };
         pane.Children.Add(Row("Text size", size));
+
+        pane.Children.Add(Ui.Headline("Keys"));
+        pane.Children.Add(KeyChoice("Next paragraph", next: true));
+        pane.Children.Add(KeyChoice("Previous paragraph", next: false));
+        pane.Children.Add(Ui.Caption("Pick a quiet key, or choose Record Key… and press the key your foot pedal or presenter clicker sends. The Teleprompter keeps these keys to itself: they never type or press buttons while it's open. Right Arrow also moves on, unless it's your Previous key.", TextWrapping.Wrap));
+
+        pane.Children.Add(Ui.Headline("Follow My Voice"));
+        var follow = new CheckBox { Content = "Follow my voice as I read", IsChecked = s.TeleprompterFollowVoice };
+        follow.IsCheckedChanged += (_, _) => { bool on = follow.IsChecked == true; if (on != AppSettings.Current.TeleprompterFollowVoice) AppSettings.Update(x => x.TeleprompterFollowVoice = on); };
+        pane.Children.Add(follow);
+        pane.Children.Add(Ui.Caption("The Teleprompter listens while it's open and moves on as you read, gray for the words you've said. Speech is recognized on this PC by Windows' own speech recognition and never sent anywhere; nothing is recorded. Skipped words, ad-libs and retakes are fine. If it loses your place, keep reading or press your Next key. It needs a microphone that desktop apps may use (Settings › Privacy & security › Microphone). Also in the Teleprompter's own bar.", TextWrapping.Wrap));
         return pane;
+    }
+
+    /// Next or Previous: the common keys, the recorded key if there is one, and Record Key…
+    Control KeyChoice(string label, bool next)
+    {
+        var s = AppSettings.Current;
+        var choices = (next ? TeleprompterKeys.NextChoices : TeleprompterKeys.BackChoices).ToList();
+        var recorded = next ? s.TeleprompterRecordedNext : s.TeleprompterRecordedBack;
+        if (recorded is not null) choices.Add(("custom", recorded.Name));
+        choices.Add(("record", "Record Key…"));
+        string current = (next ? s.RecordNextKey.ToString() : s.TeleprompterBackKey.ToString()).ToLowerInvariant();
+        var box = new ComboBox { ItemsSource = choices.Select(c => c.Name).ToList(), Width = 200 };
+        box.SelectedIndex = Math.Max(0, choices.FindIndex(c => c.Tag == current));
+        box.SelectionChanged += async (_, _) =>
+        {
+            if (box.SelectedIndex < 0) return;
+            var tag = choices[box.SelectedIndex].Tag;
+            if (tag == current) return;
+            if (tag == "record")
+            {
+                var key = await KeyRecorderWindow.Record(this, next);
+                if (key is null) { box.SelectedIndex = Math.Max(0, choices.FindIndex(c => c.Tag == current)); return; }
+                AppSettings.Update(x =>
+                {
+                    if (next) { x.TeleprompterRecordedNext = key; x.RecordNextKey = NextKey.Custom; }
+                    else { x.TeleprompterRecordedBack = key; x.TeleprompterBackKey = BackKey.Custom; }
+                });
+                return;
+            }
+            AppSettings.Update(x =>
+            {
+                if (next) x.RecordNextKey = Enum.GetValues<NextKey>().First(v => v.ToString().Equals(tag, StringComparison.OrdinalIgnoreCase));
+                else x.TeleprompterBackKey = Enum.GetValues<BackKey>().First(v => v.ToString().Equals(tag, StringComparison.OrdinalIgnoreCase));
+            });
+        };
+        return Row(label, box);
     }
 
     // MARK: AI

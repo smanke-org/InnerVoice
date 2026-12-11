@@ -29,6 +29,8 @@ final class VoiceFollow {
     @ObservationIgnored private var task: SFSpeechRecognitionTask?
     @ObservationIgnored private var recognizer: SFSpeechRecognizer?
     @ObservationIgnored private var generation = 0
+    /// Each start; a stop (or a newer start) makes an older one give up at its next await.
+    @ObservationIgnored private var startID = 0
     @ObservationIgnored private var taskStarted = Date()
     @ObservationIgnored private var lastHeard = Date()
     @ObservationIgnored private var lastTranscript = ""
@@ -46,16 +48,19 @@ final class VoiceFollow {
 
     func start(paragraphs: [String], at index: Int, names: [String]) async {
         guard status == .off else { return }
+        startID += 1
+        let id = startID
         status = .starting
         self.names = Array(names.prefix(60))
         paragraphTexts = paragraphs
         // A whole novel takes a moment to cut into words: off the main thread.
         let built = await Task.detached(priority: .userInitiated) { VoiceFollower(paragraphs: paragraphs, startParagraph: index) }.value
-        guard status == .starting else { return }
+        guard id == startID, status == .starting else { return }
         follower = built
         if SystemHooks.isTestRun { status = .listening; Self.testCurrent = self; return }
-        if let problem = await Self.permissionProblem() { status = problem; return }
-        guard status == .starting else { return }
+        let problem = await Self.permissionProblem()
+        guard id == startID, status == .starting else { return }
+        if let problem { status = problem; return }
         let locale = Locale.current.language.languageCode == .english ? Locale.current : Locale(identifier: "en-US")
         guard let recognizer = SFSpeechRecognizer(locale: locale) ?? SFSpeechRecognizer(locale: Locale(identifier: "en-US")),
               recognizer.supportsOnDeviceRecognition else {
@@ -90,6 +95,7 @@ final class VoiceFollow {
     }
 
     func stop() {
+        startID += 1
         watchdog?.cancel()
         watchdog = nil
         generation += 1

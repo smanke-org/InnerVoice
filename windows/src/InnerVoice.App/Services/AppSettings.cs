@@ -6,7 +6,8 @@ namespace InnerVoice.App;
 public enum Appearance { System, Light, Dark }
 public enum LineSpacing { Single, Double }
 public enum MarginNames { Initials, FirstName, FullName }
-public enum NextKey { Space, Down, PageDown, Return }
+public enum NextKey { Space, Down, PageDown, Return, Right, Custom }
+public enum BackKey { LeftOrUp, Left, Up, PageUp, None, Custom }
 
 /// The app's own settings (not the book's): one JSON file in AppPaths.Support, like the
 /// Mac's UserDefaults. Test runs never save.
@@ -23,6 +24,13 @@ public sealed class AppSettings
     /// The Teleprompter's text size and the key that moves on (named for its old page, Record).
     public double RecordFontSize { get; set; } = 30;
     public NextKey RecordNextKey { get; set; } = NextKey.Space;
+    /// The key that goes back a paragraph, and the keys recorded for Next and Back (a pedal or
+    /// clicker's key), all on this PC only (TeleprompterKeys in the Core).
+    public BackKey TeleprompterBackKey { get; set; } = BackKey.LeftOrUp;
+    public InnerVoice.Core.TeleprompterKey? TeleprompterRecordedNext { get; set; }
+    public InnerVoice.Core.TeleprompterKey? TeleprompterRecordedBack { get; set; }
+    /// Follow My Voice: the Teleprompter moves on as the narrator reads (off unless turned on).
+    public bool TeleprompterFollowVoice { get; set; }
     /// The paragraph each book's Teleprompter was last on, by the project file's full path.
     public Dictionary<string, Guid> TeleprompterPlaces { get; set; } = new();
     /// Each book's window place and size, by `Project.UsageKey` (the Mac's

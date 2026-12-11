@@ -376,10 +376,14 @@ public static class HelpContent
             T("The Teleprompter is for the booth. It shows one paragraph at a time in large type, with the speaker's name, color and voice cue, and who speaks next below it. The top shows the chapter and where you are in the book (\"Paragraph 12 of 840\")."),
             Keys(
                 ("Space or →", "Next paragraph"),
-                ("←", "Back one paragraph")),
+                ("← or ↑", "Back one paragraph")),
             T("It starts where you left off in that book: InnerVoice remembers the last paragraph you had on screen, on this PC. A book you haven't read from yet starts at its first paragraph. To start somewhere else, right-click a paragraph in the manuscript and choose Open Teleprompter Here."),
-            T("Settings › Teleprompter chooses the key that moves on (Space, Down Arrow, Page Down or Enter; → always works too) and the text size. A− and A+ on the Teleprompter page change the size too."),
-            T("Foot pedals work too: set the pedal to send the key the Teleprompter moves on with."),
+            T("Noisy keyboard, foot pedal or presenter clicker? Settings › Teleprompter chooses the Next key (Space, Enter, Right Arrow, Down Arrow or Page Down) and the Previous key (Left or Up Arrow, Left, Up, Page Up or None), or Record Key… takes whatever key you press, so a pedal or clicker that sends a key works the same way. While the Teleprompter is open it keeps those keys to itself: they never type or press a button. → also moves on unless it's your Previous key. A− and A+ change the text size."),
+            H("Follow My Voice"),
+            T("Click Follow My Voice in the Teleprompter's bar (or turn it on in Settings › Teleprompter) and it moves on as you read aloud: the words you've said turn gray, a long paragraph scrolls along, and the next paragraph comes up as you finish one."),
+            T("It listens with Windows' own speech recognition on this PC. Nothing is recorded, kept or sent anywhere, and no AI model is used: it matches the words it hears against the text near your place. Skipped words, ad-libs and retakes are fine; it moves on only when it hears two or three words in a row from the page."),
+            T("Lost My Place means what it hears doesn't match the text nearby (a chat between takes, say). Keep reading and it finds you again, or press your Next or Previous key: the keys always work as a nudge."),
+            T("It needs a microphone that desktop apps may use (Settings › Privacy & security › Microphone) and Windows speech recognition for English (Settings › Time & language)."),
             T("When you've read the whole book, right-click Teleprompter in the Steps bar and choose Mark Done."),
             Tip("InnerVoice doesn't record sound: record in your own audio app while you read."),
         ],
@@ -495,8 +499,8 @@ public static class HelpContent
                 ("Ctrl+-", "Smaller Text")),
             H("Teleprompter"),
             Keys(
-                ("Space or →", "Next paragraph"),
-                ("←", "Previous paragraph")),
+                ("Space or →", "Next paragraph (or the key you chose)"),
+                ("← or ↑", "Previous paragraph (or the key you chose)")),
         ],
 
         HelpTopic.Settings =>

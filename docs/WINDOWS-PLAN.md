@@ -24,6 +24,14 @@ that is marked "Dropped" or "Later" is now in scope:
     replaced by Pocket TTS on 2026-11-13 on both, because the user wanted no Chinese models;
     on 2026-11-14 the user brought Qwen3-TTS back beside Pocket TTS, marked in Settings as
     developed in China and running locally. The Qwen 3 tagging models stay out. § Local voices.)
+- **Teleprompter keys and Follow My Voice** (2026-12-10, with the Mac): the Next and Previous
+  key choices plus Record Key… (`TeleprompterKeys.cs` in the Core, Avalonia key names; Ctrl keys
+  can't be recorded, as ⌘ keys can't on the Mac), caught on the way down (tunneling KeyDown and
+  KeyUp, so a focused button never clicks); Follow My Voice with System.Speech's offline
+  dictation (SAPI: on this PC, nothing sent; Windows.Media.SpeechRecognition's dictation
+  needs Microsoft's online speech service, so it isn't used) and the Core's `VoiceFollower.cs`,
+  the Mac's aligner with the same tests (`TeleprompterFollowTests.cs`, App
+  `TeleprompterAppTests`).
 - **Also ported:** the agent CLI and MCP (`innervoice`, named pipes), `innervoice://` URLs,
   and Pages import. Done 2026-11-13 (`windows/README.md` › Agent CLI, MCP and links):
   - `innervoice.exe` is a console program of its own (`src/InnerVoice.Cli`, in the app's `cli\`
