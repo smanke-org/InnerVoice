@@ -102,14 +102,14 @@ public sealed partial class CastPage
             var chosen = narrators.SelectedIndex > 0 ? list[narrators.SelectedIndex]!.Id : (Guid?)null;
             if (chosen != c.NarratorID) Document.UpdateCharacter(c.Id, "Cast Narrator", x => x.NarratorID = chosen);
         };
-        var color = new Button { Content = Ui.Row(Look.Xs, Ui.Dot(c.ColorHex, 12), Ui.Text(c.ColorIsAutomatic ? "Automatic" : "Color")) };
-        ToolTip.SetTip(color, $"Change {c.Name}'s color");
+        var color = new Button { Content = Ui.Row(Look.Xs, Ui.Dot(c.ColorHex, 12), Ui.Text("Highlight Color…")) };
+        ToolTip.SetTip(color, $"Change the color {c.Name}'s lines are highlighted in, everywhere in the book");
         var colorID = c.Id;
         color.Click += (_, _) => ShowColorChooser(color, colorID);
         var pin = new CheckBox { Content = "Pin to the top of speaker lists", IsChecked = c.IsPinned };
         pin.IsCheckedChanged += (_, _) => { if ((pin.IsChecked == true) != c.IsPinned) Document.SetPinned(c.Id, pin.IsChecked == true); };
         var row1 = Ui.Row(Look.Md, Labeled("Name", name), Labeled("Other names", aliases));
-        var row2 = Ui.Row(Look.Md, Labeled("Read by", narrators), Labeled("Color", color), pin);
+        var row2 = Ui.Row(Look.Md, Labeled("Read by", narrators), Labeled(c.ColorIsAutomatic ? "Color (automatic)" : "Color", color), pin);
         if (Document.Project.Narrators.Count == 0) row2.Children.RemoveAt(0);
         col.Children.Add(row1);
         col.Children.Add(row2);

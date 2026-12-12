@@ -10,6 +10,7 @@ struct CharacterDetail: View {
     @Bindable var workspace: Workspace
     @Environment(\.undoManager) private var undoManager
     @State private var showColors = false
+    @State private var showColorsFromButton = false
     @State private var confirmDelete = false
 
     private var character: BookCharacter? { document.project.character(characterID) }
@@ -97,6 +98,13 @@ struct CharacterDetail: View {
 
     // MARK: Header
 
+    private func colorChooser(_ c: BookCharacter) -> some View {
+        ColorPickerGrid(selected: c.colorHex, automatic: c.colorIsAutomatic,
+                        others: document.project.characters.filter { $0.id != c.id }.map { ($0.name, $0.colorHex) }) { hex in
+            document.setColor(c.id, hex: hex, undoManager: undoManager)
+        }
+    }
+
     private func header(_ c: BookCharacter) -> some View {
         let stats = document.index.stats[c.id]
         return HStack(alignment: .top, spacing: Space.xl) {
@@ -111,12 +119,7 @@ struct CharacterDetail: View {
             }
             .buttonStyle(.plain)
             .help("Change \(c.name)'s color")
-            .popover(isPresented: $showColors) {
-                ColorPickerGrid(selected: c.colorHex, automatic: c.colorIsAutomatic,
-                                others: document.project.characters.filter { $0.id != c.id }.map { ($0.name, $0.colorHex) }) { hex in
-                    document.setColor(c.id, hex: hex, undoManager: undoManager)
-                }
-            }
+            .popover(isPresented: $showColors) { colorChooser(c) }
             VStack(alignment: .leading, spacing: Space.sm) {
                 DraftTextField("Name", text: binding(c, \.name, "Rename Character"))
                     .id(c.id)
@@ -144,6 +147,19 @@ struct CharacterDetail: View {
                             .help("Show \(c.name)'s first line")
                     }
                 }
+                .padding(.top, Space.xs)
+                Button { showColorsFromButton = true } label: {
+                    Label {
+                        Text("Highlight Color…")
+                    } icon: {
+                        Circle().fill(Color(hexString: c.colorHex))
+                            .frame(width: 12, height: 12)
+                            .overlay(Circle().strokeBorder(.primary.opacity(0.2)))
+                    }
+                }
+                .controlSize(.small)
+                .help("Change the color \(c.name)'s lines are highlighted in, everywhere in the book")
+                .popover(isPresented: $showColorsFromButton) { colorChooser(c) }
                 .padding(.top, Space.xs)
                 HStack(spacing: Space.lg) {
                     if document.project.showsNarrationTools {

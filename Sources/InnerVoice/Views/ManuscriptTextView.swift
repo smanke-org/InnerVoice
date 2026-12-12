@@ -562,6 +562,9 @@ struct ManuscriptTextView: NSViewRepresentable {
                     menu.addItem(ClosureMenuItem(title: "Show \(project.character(speaker)?.name ?? "Character")") { [weak self] in
                         self?.parent.workspace.showCharacter(speaker)
                     })
+                    menu.addItem(ClosureMenuItem(title: "Change Highlight Color…") { [weak self] in
+                        self?.changeColor(speaker, at: char)
+                    })
                 }
             } else if selection.length > 0, let pid = layout.paragraph(at: selection.location),
                       let pr = layout.paragraphRanges[pid], NSMaxRange(selection) <= NSMaxRange(pr) {
@@ -748,6 +751,25 @@ struct ManuscriptTextView: NSViewRepresentable {
         func editParagraph(at char: Int) {
             guard let pid = layout.paragraph(at: char) else { return }
             editParagraph(pid)
+        }
+
+        /// The character's color chooser beside the line; the color changes everywhere in the book.
+        func changeColor(_ id: UUID, at char: Int) {
+            guard let tv = textView, let lm = tv.layoutManager, let tc = tv.textContainer,
+                  let c = project.character(id) else { return }
+            let glyphs = lm.glyphRange(forCharacterRange: NSRange(location: min(char, max(0, (tv.string as NSString).length - 1)), length: 1), actualCharacterRange: nil)
+            var rect = lm.boundingRect(forGlyphRange: glyphs, in: tc)
+            rect.origin.x += tv.textContainerOrigin.x
+            rect.origin.y += tv.textContainerOrigin.y
+            let popover = NSPopover()
+            popover.behavior = .transient
+            let document = self.document, undo = parent.undoManager
+            popover.contentViewController = NSHostingController(rootView: ColorPickerGrid(
+                selected: c.colorHex, automatic: c.colorIsAutomatic,
+                others: project.characters.filter { $0.id != id }.map { ($0.name, $0.colorHex) }) { hex in
+                    document.setColor(id, hex: hex, undoManager: undo)
+                })
+            popover.show(relativeTo: rect, of: tv, preferredEdge: .maxY)
         }
 
         func editParagraph(_ pid: UUID) {

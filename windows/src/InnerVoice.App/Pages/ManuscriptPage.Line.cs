@@ -40,6 +40,34 @@ public sealed partial class ManuscriptPage
         flyout.ShowAt(anchor);
     }
 
+    /// The open color chooser from the line menu, if any (for tests).
+    public ColorChooser? OpenColorChooser { get; private set; }
+
+    /// A character's color chooser beside one of their lines; the color changes on every
+    /// one of their lines in the book.
+    public void ShowColorChooser(Guid id, Rect rect)
+    {
+        open?.Hide();
+        var chooser = new ColorChooser(
+            () => Document.Project.Character(id) is { } now ? (now.ColorHex, now.ColorIsAutomatic) : ("#808080", true),
+            () => Document.Project.Characters.Where(o => o.Id != id).Select(o => (o.Name, o.ColorHex)).ToList(),
+            hex => Document.SetColor(id, hex));
+        void Changed(bool _) => chooser.Reload();
+        Document.Changed += Changed;
+        var flyout = new Flyout { Content = chooser, Placement = PlacementMode.Bottom, ShowMode = FlyoutShowMode.Standard };
+        var anchor = AnchorAt(rect);
+        OpenColorChooser = chooser;
+        flyout.Closed += (_, _) =>
+        {
+            Document.Changed -= Changed;
+            RemoveAnchor(anchor);
+            if (OpenColorChooser == chooser) OpenColorChooser = null;
+            Canvas.Focus();
+        };
+        open = flyout;
+        flyout.ShowAt(anchor);
+    }
+
     /// The picked lines still in the book, in book order.
     List<Guid> PickedInOrder() => Document.Project.Lines.Where(l => Canvas.SelectedLines.Contains(l.Id)).Select(l => l.Id).ToList();
 
@@ -163,6 +191,8 @@ public sealed partial class ManuscriptPage
             {
                 menu.Items.Add(new Separator());
                 menu.Items.Add(Item($"Open {sp.Name}", () => { Workspace.SelectedCharacter = sp.Id; Workspace.Go(PageKind.Cast); }));
+                var spID = sp.Id;
+                menu.Items.Add(Item("Change Highlight Color…", () => { if (Canvas.RectOf(line) is { } r) ShowColorChooser(spID, r); }));
             }
         }
         if (selection.Count > 0)
