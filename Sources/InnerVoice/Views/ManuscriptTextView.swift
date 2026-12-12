@@ -175,6 +175,15 @@ struct ManuscriptTextView: NSViewRepresentable {
         let scroll = NSScrollView()
         scroll.documentView = textView
         scroll.hasVerticalScroller = true
+        // Always a full scroll bar beside the book: the thin overlay one fades out after
+        // scrolling, so people with a mouse saw none (macOS 27 hands this view overlay
+        // scrollers even with Show Scroll Bars set to Always).
+        scroll.scrollerStyle = .legacy
+        scroll.autohidesScrollers = false
+        NotificationCenter.default.addObserver(forName: NSScroller.preferredScrollerStyleDidChangeNotification, object: nil,
+                                               queue: .main) { [weak scroll] _ in
+            MainActor.assumeIsolated { scroll?.scrollerStyle = .legacy }
+        }
         scroll.drawsBackground = true
         scroll.backgroundColor = .textBackgroundColor
         scroll.contentView.postsBoundsChangedNotifications = true
@@ -188,6 +197,7 @@ struct ManuscriptTextView: NSViewRepresentable {
     }
 
     func updateNSView(_ scroll: NSScrollView, context: Context) {
+        if scroll.scrollerStyle != .legacy { scroll.scrollerStyle = .legacy }
         let c = context.coordinator
         c.parent = self
         if c.builtText != document.textRevision || c.builtFontSize != look.fontSize || c.builtSerif != look.serif
