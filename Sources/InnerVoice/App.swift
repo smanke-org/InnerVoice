@@ -417,7 +417,7 @@ enum RevisionImport {
         guard panel.runModal() == .OK, let url = panel.url else { return }
         Task {
             do {
-                let book = try await Task.detached { try ManuscriptImporter.read(url) }.value
+                let book = try await ImportStatus.shared.read(url)
                 let result = RevisionMerger.merge(focus.document.project, with: book, fileName: url.lastPathComponent)
                 // Activity: tags that carried over instead of being done again.
                 ActivityStore.shared.record(ActivityKey.linesCarriedOver, count: result.project.lines.filter { $0.speakerID != nil }.count)

@@ -52,6 +52,7 @@ enum PDFReader {
         var lines: [PDFLine] = []
         var pageHeights: [CGFloat] = []
         for i in 0..<document.pageCount {
+            if i % 10 == 0 { ImportProgress.post("Reading page \(i + 1) of \(document.pageCount)…", done: i, of: document.pageCount) }
             guard let page = document.page(at: i) else { continue }
             let bounds = page.bounds(for: .cropBox)
             pageHeights.append(bounds.height)

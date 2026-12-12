@@ -34,6 +34,18 @@ import Testing
         #expect(m.italic == [TextSpan(location: r.location, length: r.length)])
     }
 
+    @Test func mergeTrustsTheLettersThePDFGetsRight() {
+        let trusted = Set("adehilnorst")
+        // Vision reads this font's "h" as "b"; the PDF's "h" is right.
+        #expect(PDFSourceCheck.merge("why Ian hated the water", italic: [], with: "why Ian bated the water", trusted: trusted).text
+                == "why Ian hated the water")
+        // Same letters, but marks and capitals the font maps wrong.
+        #expect(PDFSourceCheck.merge("!What is it?… Cody asked.", italic: [], with: "\"What is it?\" Cody asked.", trusted: trusted).text
+                == "“What is it?” Cody asked.")
+        #expect(PDFSourceCheck.merge("Correct, thouGh I", italic: [], with: "Correct, though I", trusted: trusted).text
+                == "Correct, though I")
+    }
+
     @Test func tidyFixesRecognitionSlips() {
         let vocab = ["Ian": 9, "lan": 1]
         #expect(PDFSourceCheck.tidy("lan", curly: true, vocabulary: vocab) == "Ian")
@@ -65,7 +77,14 @@ import Testing
         let recognize: (PDFPage) -> [PDFSourceCheck.OCRLine] = { _ in
             good.enumerated().map { k, t in .init(text: t, rect: CGRect(x: 71, y: 601 - CGFloat(k) * 20, width: 401, height: 12)) }
         }
-        let result = PDFSourceCheck.repair(&lines, document: doc, check: Self.check, recognize: recognize)
+        final class Steps: @unchecked Sendable { var all: [ImportProgress.Step] = []; let lock = NSLock() }
+        let steps = Steps()
+        let result = ImportProgress.$report.withValue({ s in steps.lock.lock(); steps.all.append(s); steps.lock.unlock() }) {
+            PDFSourceCheck.repair(&lines, document: doc, check: Self.check, recognize: recognize)
+        }
+        // The page-image reading says how far it got, so a long book doesn't look stuck.
+        #expect(steps.all.contains { $0.message.contains("page 4 of 4") && $0.fraction == 1 })
+        #expect(steps.all.compactMap(\.fraction).count == 5)
         #expect(result.repairedPages == [1, 2, 3])
         #expect(result.unclearPages.isEmpty)
         #expect(lines.map(\.text) == Array(repeating: good, count: 4).flatMap { $0 })

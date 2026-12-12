@@ -121,8 +121,7 @@ struct DropArea: View {
     var body: some View {
         VStack(spacing: Space.md) {
             if busy {
-                ProgressView().controlSize(.large)
-                Text("Reading the manuscript…").foregroundStyle(.secondary)
+                ImportStatusView()
             } else {
                 Image(systemName: "doc.text.magnifyingglass")
                     .font(.system(size: 40, weight: .light))

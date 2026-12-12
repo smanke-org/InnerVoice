@@ -42,7 +42,7 @@ enum PDFCheck {
                     try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
                     let url = dir.appending(path: original.name)
                     try original.data.write(to: url)
-                    return .success(try ManuscriptImporter.read(url))
+                    return .success(try await ImportStatus.shared.read(url))
                 } catch { return .failure(error) }
             }.value
             progress.close()
@@ -200,10 +200,10 @@ struct SourceCheckBanner: View {
     static func show(_ text: String) -> ProgressSheet { ProgressSheet(text) }
 
     private init(_ text: String) {
-        let host = NSHostingController(rootView: HStack(spacing: Space.md) {
-            ProgressView().controlSize(.small)
-            Text(text)
-        }.padding(Space.xl))
+        let host = NSHostingController(rootView: VStack(spacing: Space.md) {
+            Text(text).font(.headline)
+            ImportStatusView()
+        }.padding(Space.xl).frame(width: 440))
         window = NSWindow(contentViewController: host)
         parent = NSApp.keyWindow
         if let parent { parent.beginSheet(window) } else { window.center(); window.makeKeyAndOrderFront(nil) }

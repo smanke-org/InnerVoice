@@ -338,12 +338,51 @@ struct EmptyProjectView: View {
     }
 }
 
+/// What the import in progress is doing, for the drop area and the Check Text sheet.
+@MainActor @Observable final class ImportStatus {
+    static let shared = ImportStatus()
+    var step: ImportProgress.Step?
+
+    /// `ManuscriptImporter.read` off the main thread, reporting its steps here.
+    nonisolated func read(_ url: URL) async throws -> ImportedBook {
+        await MainActor.run { step = .init("Reading the manuscript…") }
+        let report: ImportProgress.Report = { s in Task { @MainActor in ImportStatus.shared.step = s } }
+        defer { Task { @MainActor in ImportStatus.shared.step = nil } }
+        return try await Task.detached(priority: .userInitiated) {
+            try ImportProgress.$report.withValue(report) { try ManuscriptImporter.read(url) }
+        }.value
+    }
+}
+
+/// The current import step, with a bar when its share is known.
+struct ImportStatusView: View {
+    @State private var status = ImportStatus.shared
+
+    var body: some View {
+        VStack(spacing: Space.md) {
+            if let f = status.step?.fraction {
+                ProgressView(value: f).frame(maxWidth: 280)
+            } else {
+                ProgressView().controlSize(.large)
+            }
+            Text(status.step?.message ?? "Reading the manuscript…")
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: 380)
+                .contentTransition(.numericText())
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
 /// Reads a manuscript off the main thread.
 enum Importer {
     static func project(from url: URL) async throws -> (Project, (name: String, data: Data)?) {
         let accessing = url.startAccessingSecurityScopedResource()
         defer { if accessing { url.stopAccessingSecurityScopedResource() } }
-        let book = try await Task.detached(priority: .userInitiated) { try ManuscriptImporter.read(url) }.value
+        let book = try await ImportStatus.shared.read(url)
+        await MainActor.run { ImportStatus.shared.step = .init("Finding lines and speakers…") }
         var project = ProjectBuilder.make(from: book, fileName: url.lastPathComponent)
         PronunciationFinder.refresh(&project, isKnownWord: SpellCheck.isKnown)
         // Activity: lines the rules tagged on import.
