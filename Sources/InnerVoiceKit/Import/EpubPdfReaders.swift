@@ -37,6 +37,121 @@ enum PDFReader {
         var repaired = false
     }
 
+    /// Keeps the PDF's lines (where they sit, so paragraphs come out right) and takes each
+    /// line's words from the page image.
+    static func wordsFromImages(_ lines: inout [PDFLine], document: PDFDocument) {
+        let ocr = recognizePages(document)
+        let curly = lines.contains { $0.text.contains("“") || $0.text.contains("’") }
+        func hits(_ found: [PDFSourceCheck.OCRLine], on r: CGRect) -> [PDFSourceCheck.OCRLine] {
+            found.filter { o in
+                min(o.rect.maxY, r.maxY) - max(o.rect.minY, r.minY) > min(o.rect.height, r.height) * 0.5
+                    && o.rect.maxX > r.minX - 4 && o.rect.minX < r.maxX + 4
+            }
+        }
+        var image: [Int: String] = [:]
+        for i in lines.indices {
+            let r = lines[i].rect
+            var found = hits(ocr[lines[i].page] ?? [], on: r)
+            // A line Vision skipped on the full page: read again from a strip around it.
+            if found.isEmpty, let page = document.page(at: lines[i].page) {
+                found = hits(PDFSourceCheck.recognizeStrip(page, around: r), on: r)
+                if found.isEmpty, let image = PDFSourceCheck.render(page) {
+                    found = hits(PDFSourceCheck.recognize(image, bounds: page.bounds(for: .cropBox), languageCorrection: false), on: r)
+                }
+            }
+            guard !found.isEmpty else { continue }
+            let h = found.map(\.rect.height).min() ?? 1
+            let words = found.sorted { abs($0.rect.midY - $1.rect.midY) > h * 0.5 ? $0.rect.midY > $1.rect.midY : $0.rect.minX < $1.rect.minX }
+                .flatMap { quotesFromAccents($0.text).split(separator: " ").map(String.init) }
+                .map { w -> String in
+                    // Vision reads this kind of opening quote as an asterisk.
+                    if w.count > 1, w.first == "*", w.dropFirst().first?.isLetter == true { return "\"" + w.dropFirst() }
+                    return w
+                }
+            if !words.isEmpty { image[i] = words.joined(separator: " ") }
+        }
+        // How often the book spells each word, and which of the PDF's letters the images agree
+        // with almost always: those stay where the image differs (Vision reads some fonts' "h"
+        // as "b"), as in the quality check (PDFSourceCheck.repair).
+        var vocabulary: [String: Int] = [:]
+        var agree: [Character: (same: Int, other: Int)] = [:]
+        for (i, t) in image {
+            for w in t.split(whereSeparator: { !$0.isLetter && $0 != "’" && $0 != "'" }) { vocabulary[String(w), default: 0] += 1 }
+            let a = lines[i].text.split(separator: " "), b = t.split(separator: " ")
+            guard a.count == b.count else { continue }
+            for (x, y) in zip(a, b) where x.count == y.count {
+                for (c, d) in zip(x, y) where !c.isWhitespace {
+                    if c == d { agree[c, default: (0, 0)].same += 1 } else { agree[c, default: (0, 0)].other += 1 }
+                }
+            }
+        }
+        let trusted = Set(agree.filter { $0.value.same >= 50 && Double($0.value.other) < Double($0.value.same) * 0.06 }.keys)
+        for (i, t) in image {
+            let merged = PDFSourceCheck.merge(lines[i].text, italic: lines[i].italic, with: t, curly: curly,
+                                              vocabulary: vocabulary, trusted: trusted)
+            lines[i].text = merged.text
+            lines[i].italic = merged.italic
+            lines[i].repaired = true
+        }
+    }
+
+    /// Vision reads some quote marks as accented letters ("ỗSo", "overnightạDamon"): an
+    /// English book has none, so they become quotes (with a space between two words).
+    static func quotesFromAccents(_ text: String) -> String {
+        let chars = Array(text)
+        var out = ""
+        for (i, c) in chars.enumerated() {
+            guard let v = c.unicodeScalars.first?.value, (0x1E00..<0x1F00).contains(v) else { out.append(c); continue }
+            let before = i > 0 && chars[i - 1].isLetter, after = i + 1 < chars.count && chars[i + 1].isLetter
+            out += before && after ? "\" " : "\""
+        }
+        return out
+    }
+
+    /// Every page read from its image, a few pages at a time (Vision deadlocks with many).
+    static func recognizePages(_ document: PDFDocument) -> [Int: [PDFSourceCheck.OCRLine]] {
+        let count = document.pageCount
+        var result = [Int: [PDFSourceCheck.OCRLine]]()
+        let lock = NSLock()
+        var done = 0
+        let workers = max(1, min(4, ProcessInfo.processInfo.activeProcessorCount / 3))
+        let report = ImportProgress.report
+        DispatchQueue.concurrentPerform(iterations: workers) { w in
+            for i in stride(from: w, to: count, by: workers) {
+                lock.lock()
+                let page = document.page(at: i)
+                lock.unlock()
+                guard let page else { continue }
+                let found = PDFSourceCheck.renderAndRecognize(page)
+                lock.lock()
+                result[i] = found
+                done += 1
+                let n = done
+                lock.unlock()
+                report?(.init("Reading the page images: page \(n) of \(count). This can take a few minutes for a long book.",
+                              fraction: Double(n) / Double(count)))
+            }
+        }
+        return result
+    }
+
+    static func readImages(_ document: PDFDocument, name: String) throws -> [RawBlock] {
+        let count = document.pageCount
+        let ocr = recognizePages(document)
+        let pages = Dictionary(uniqueKeysWithValues: ocr.map { i, found in
+            (i, found.sorted { $0.rect.midY != $1.rect.midY ? $0.rect.midY > $1.rect.midY : $0.rect.minX < $1.rect.minX }
+                .map { PDFLine(text: $0.text.trimmingCharacters(in: .whitespaces), rect: $0.rect, page: i,
+                               fontSize: ($0.rect.height * 0.9).rounded(), italic: [], bold: false) }
+                .filter { !$0.text.isEmpty })
+        })
+        let heights = Dictionary(uniqueKeysWithValues: (0..<count).map { ($0, document.page(at: $0)?.bounds(for: .cropBox).height ?? 0) })
+        var lines = (0..<count).flatMap { pages[$0] ?? [] }
+        if lines.reduce(0, { $0 + $1.text.count }) < 200 { throw ImportError.noText(name) }
+        lines = joinSplitLines(lines)
+        lines = dropRunningLines(lines, pageCount: count, pageHeights: (0..<count).map { heights[$0] ?? 0 })
+        return paragraphs(from: lines)
+    }
+
     static func read(_ url: URL) throws -> [RawBlock] {
         var check: SourceCheck?
         return try read(url, check: &check)
@@ -82,6 +197,14 @@ enum PDFReader {
             }
         }
         let totalChars = lines.reduce(0) { $0 + $1.text.count }
+        if PDFImportMode.fromImages {
+            // A scan with no text: the lines come from the images too.
+            if totalChars < 200 { return try readImages(document, name: url.lastPathComponent) }
+            lines = joinSplitLines(lines)
+            wordsFromImages(&lines, document: document)
+            lines = dropRunningLines(lines, pageCount: document.pageCount, pageHeights: pageHeights)
+            return paragraphs(from: lines)
+        }
         if totalChars < 200 {
             if document.pageCount > 0 { throw ImportError.scannedPDF(url.lastPathComponent) }
             throw ImportError.noText(url.lastPathComponent)

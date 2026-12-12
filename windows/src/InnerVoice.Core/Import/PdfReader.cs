@@ -21,6 +21,18 @@ public static class PdfReader
 
     public sealed record PdfLine(string Text, Rect Rect, int Page, double FontSize, List<TextSpan> Italic, bool Bold);
 
+    /// A line of text read from a page image, in PDF page space (origin bottom left).
+    public readonly record struct OcrLine(string Text, Rect Rect);
+
+    /// Reads one page's printed lines from its image (page index, page width and height in
+    /// points). Set by the app (Windows' PDF renderer and OCR); null where there is none.
+    public static Func<string, int, double, double, IReadOnlyList<OcrLine>>? PageImages { get; set; }
+
+    static readonly AsyncLocal<bool> fromImages = new();
+    /// Read every page from its image and ignore the PDF's own text ("Read Page Images" when
+    /// importing): for PDFs whose fonts store the wrong letters. Flows into Task.Run.
+    public static bool FromImages { get => fromImages.Value; set => fromImages.Value = value; }
+
     public static List<RawBlock> Read(string path)
     {
         var name = Path.GetFileName(path);
@@ -38,22 +50,108 @@ public static class PdfReader
         {
             var lines = new List<PdfLine>();
             var heights = new List<double>();
+            var widths = new List<double>();
             foreach (var page in document.GetPages())
             {
                 heights.Add(page.Height);
+                widths.Add(page.Width);
                 lines.AddRange(LinesOf(page, page.Number - 1));
             }
             int totalChars = lines.Sum(l => l.Text.Length);
+            if (FromImages)
+            {
+                var reader = PageImages ?? throw new ImportException("This PC can't read pages from their images.");
+                var ocr = new Dictionary<int, IReadOnlyList<OcrLine>>();
+                for (int i = 0; i < widths.Count; i++) ocr[i] = reader(path, i, widths[i], heights[i]);
+                if (totalChars < 200)
+                {
+                    // A scan with no text: the lines come from the images too.
+                    lines = ocr.OrderBy(kv => kv.Key).SelectMany(kv => kv.Value
+                            .OrderByDescending(o => o.Rect.MinY + o.Rect.Height / 2).ThenBy(o => o.Rect.MinX)
+                            .Select(o => new PdfLine(Tidy(o.Text), o.Rect, kv.Key, Math.Round(o.Rect.Height * 0.9), [], false)))
+                        .Where(l => l.Text.Length > 0).ToList();
+                    if (lines.Sum(l => l.Text.Length) < 200) throw new ImportException($"“{name}” has no text in it.");
+                }
+                else
+                {
+                    lines = JoinSplitLines(lines);
+                    lines = WordsFromImages(lines, ocr);
+                }
+                lines = DropRunningLines(lines, document.NumberOfPages, heights);
+                return Paragraphs(lines);
+            }
             if (totalChars < 200)
             {
                 if (document.NumberOfPages > 0)
-                    throw new ImportException($"“{name}” has no text, only pictures of pages. Export it with text, or run it through a text recognition app first.");
+                    throw new ImportException($"“{name}” has no text, only pictures of pages. Open it again and choose Read Page Images.");
                 throw new ImportException($"“{name}” has no text in it.");
             }
             lines = JoinSplitLines(lines);
             lines = DropRunningLines(lines, document.NumberOfPages, heights);
             return Paragraphs(lines);
         }
+    }
+
+    /// Keeps the PDF's lines (where they sit, so paragraphs come out right) and takes each
+    /// line's words from the page image. (The Mac's PDFReader.wordsFromImages.)
+    public static List<PdfLine> WordsFromImages(List<PdfLine> lines, IReadOnlyDictionary<int, IReadOnlyList<OcrLine>> ocr)
+    {
+        bool curly = lines.Any(l => l.Text.Contains('“') || l.Text.Contains('’'));
+        var output = new List<PdfLine>(lines.Count);
+        foreach (var line in lines)
+        {
+            var r = line.Rect;
+            var found = (ocr.TryGetValue(line.Page, out var page) ? page : []).Where(o =>
+                Math.Min(o.Rect.MaxY, r.MaxY) - Math.Max(o.Rect.MinY, r.MinY) > Math.Min(o.Rect.Height, r.Height) * 0.5
+                && o.Rect.MaxX > r.MinX - 4 && o.Rect.MinX < r.MaxX + 4).ToList();
+            if (found.Count == 0) { output.Add(line); continue; }
+            double h = found.Min(o => o.Rect.Height);
+            found.Sort((a, b) =>
+            {
+                double ma = a.Rect.MinY + a.Rect.Height / 2, mb = b.Rect.MinY + b.Rect.Height / 2;
+                return Math.Abs(ma - mb) > h * 0.5 ? mb.CompareTo(ma) : a.Rect.MinX.CompareTo(b.Rect.MinX);
+            });
+            var text = Tidy(string.Join(" ", found.Select(o => o.Text)), curly);
+            output.Add(text.Length == 0 ? line : line with { Text = text, Italic = [] });
+        }
+        return output;
+    }
+
+    /// Cleans up text read from an image: quote marks read as accented letters or asterisks,
+    /// straight quotes made curly when the book uses curly ones, a hyphen opening a word or
+    /// standing alone made a dash.
+    public static string Tidy(string text, bool curly = true)
+    {
+        var sb = new System.Text.StringBuilder();
+        for (int i = 0; i < text.Length; i++)
+        {
+            char c = text[i];
+            if (c >= '\u1E00' && c < '\u1F00')
+            {
+                bool before = i > 0 && char.IsLetter(text[i - 1]), after = i + 1 < text.Length && char.IsLetter(text[i + 1]);
+                sb.Append(before && after ? "\" " : "\"");
+            }
+            else sb.Append(c);
+        }
+        var words = sb.ToString().Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(w =>
+        {
+            if (w.Length > 1 && w[0] == '*' && char.IsLetter(w[1])) w = "\"" + w[1..];
+            if (w is "-" or "--") return "—";
+            if (w.Length > 1 && w[0] == '-' && char.IsLetter(w[1])) w = "—" + w[1..];
+            if (!curly) return w;
+            var o = new System.Text.StringBuilder();
+            for (int i = 0; i < w.Length; i++)
+            {
+                char c = w[i];
+                char? prev = i > 0 ? w[i - 1] : null;
+                bool opens = prev is null or '—' or '(' or '“';
+                if (c == '"') o.Append(opens ? '“' : '”');
+                else if (c == '\'') o.Append(opens && i + 1 < w.Length && char.IsLetter(w[i + 1]) ? '‘' : '’');
+                else o.Append(c);
+            }
+            return o.ToString();
+        });
+        return string.Join(" ", words);
     }
 
     /// The page's words grouped into lines by baseline, top to bottom (PDFKit's

@@ -36,6 +36,7 @@ public partial class App : Application
 
     public override void OnFrameworkInitializationCompleted()
     {
+        Services.PageImageReader.Install();
         ApplyAppearance();
         Speech.VoiceSetup.Start();
         Speech.ServiceCatalogs.Shared.Start();
@@ -155,10 +156,12 @@ public partial class App : Application
     async Task Import(string path, Visual? owner)
     {
         owner ??= (Visual?)projects.LastOrDefault() ?? start;
+        bool? fromImages = owner is null ? false : await Dialogs.PdfChoice(owner, path);
+        if (fromImages is null) return;
         ImportedBook book;
         try
         {
-            book = await Task.Run(() => ManuscriptImporter.Read(path));
+            book = await Task.Run(() => { PdfReader.FromImages = fromImages.Value; return ManuscriptImporter.Read(path); });
         }
         catch (Exception e)
         {

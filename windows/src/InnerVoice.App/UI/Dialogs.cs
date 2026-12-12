@@ -142,6 +142,17 @@ public static class Dialogs
         Patterns = ["*.docx", "*.pdf", "*.rtf", "*.txt", "*.text", "*.md", "*.markdown", "*.odt", "*.pages", "*.epub", "*.html", "*.htm", "*.xhtml"],
     };
 
+    /// For a PDF, asks whether to use its text or read its pages from their images: false
+    /// for other files, null when the person cancels. (The Mac's Importer.pdfChoice.)
+    public static async Task<bool?> PdfChoice(Visual from, string path)
+    {
+        if (!path.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase) || InnerVoice.Core.Import.PdfReader.PageImages is null) return false;
+        int picked = await Choose(from, "How should InnerVoice read this PDF?",
+            "Use the PDF’s Text is fastest and right for most PDFs. If an import came out with wrong letters or garbled words, choose Read Page Images: every page is read from its picture instead, which can take a few minutes for a long book.",
+            ["Use the PDF’s Text", "Read Page Images"]);
+        return picked < 0 ? null : picked == 1;
+    }
+
     public static async Task<string?> OpenFile(Visual from, string title, params FilePickerFileType[] types)
     {
         var top = TopLevel.GetTopLevel(from);

@@ -414,10 +414,10 @@ enum RevisionImport {
         panel.message = "Choose the author's new draft. Your tags and notes stay on the paragraphs that didn't change."
         panel.prompt = "Import"
         panel.allowedContentTypes = Importer.contentTypes
-        guard panel.runModal() == .OK, let url = panel.url else { return }
+        guard panel.runModal() == .OK, let url = panel.url, let fromImages = Importer.pdfChoice(url) else { return }
         Task {
             do {
-                let book = try await ImportStatus.shared.read(url)
+                let book = try await ImportStatus.shared.read(url, fromImages: fromImages)
                 let result = RevisionMerger.merge(focus.document.project, with: book, fileName: url.lastPathComponent)
                 // Activity: tags that carried over instead of being done again.
                 ActivityStore.shared.record(ActivityKey.linesCarriedOver, count: result.project.lines.filter { $0.speakerID != nil }.count)

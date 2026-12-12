@@ -326,10 +326,11 @@ struct EmptyProjectView: View {
     }
 
     private func load(_ url: URL) async {
+        guard let fromImages = Importer.pdfChoice(url) else { return }
         busy = true
         defer { busy = false }
         do {
-            let (project, original) = try await Importer.project(from: url)
+            let (project, original) = try await Importer.project(from: url, fromImages: fromImages)
             document.change("Open Manuscript", undoManager: undoManager, textChanged: true) { $0 = project }
             document.original = original
         } catch {
@@ -344,12 +345,14 @@ struct EmptyProjectView: View {
     var step: ImportProgress.Step?
 
     /// `ManuscriptImporter.read` off the main thread, reporting its steps here.
-    nonisolated func read(_ url: URL) async throws -> ImportedBook {
+    nonisolated func read(_ url: URL, fromImages: Bool = false) async throws -> ImportedBook {
         await MainActor.run { step = .init("Reading the manuscript…") }
         let report: ImportProgress.Report = { s in Task { @MainActor in ImportStatus.shared.step = s } }
         defer { Task { @MainActor in ImportStatus.shared.step = nil } }
         return try await Task.detached(priority: .userInitiated) {
-            try ImportProgress.$report.withValue(report) { try ManuscriptImporter.read(url) }
+            try ImportProgress.$report.withValue(report) {
+                try PDFImportMode.$fromImages.withValue(fromImages) { try ManuscriptImporter.read(url) }
+            }
         }.value
     }
 }
@@ -378,10 +381,10 @@ struct ImportStatusView: View {
 
 /// Reads a manuscript off the main thread.
 enum Importer {
-    static func project(from url: URL) async throws -> (Project, (name: String, data: Data)?) {
+    static func project(from url: URL, fromImages: Bool = false) async throws -> (Project, (name: String, data: Data)?) {
         let accessing = url.startAccessingSecurityScopedResource()
         defer { if accessing { url.stopAccessingSecurityScopedResource() } }
-        let book = try await ImportStatus.shared.read(url)
+        let book = try await ImportStatus.shared.read(url, fromImages: fromImages)
         await MainActor.run { ImportStatus.shared.step = .init("Finding lines and speakers…") }
         var project = ProjectBuilder.make(from: book, fileName: url.lastPathComponent)
         PronunciationFinder.refresh(&project, isKnownWord: SpellCheck.isKnown)
@@ -391,6 +394,23 @@ enum Importer {
         var original: (String, Data)?
         if let data = try? Data(contentsOf: url), data.count < 200_000_000 { original = (url.lastPathComponent, data) }
         return (project, original)
+    }
+
+    /// For a PDF, asks whether to use its text or read its pages from their images.
+    /// False for other files; nil when the person cancels.
+    @MainActor static func pdfChoice(_ url: URL) -> Bool? {
+        guard url.pathExtension.lowercased() == "pdf" else { return false }
+        let alert = NSAlert()
+        alert.messageText = "How should InnerVoice read this PDF?"
+        alert.informativeText = "Use the PDF’s Text is fastest and right for most PDFs. If an import came out with wrong letters or garbled words, choose Read Page Images: every page is read from its picture instead, which can take a few minutes for a long book."
+        alert.addButton(withTitle: "Use the PDF’s Text")
+        alert.addButton(withTitle: "Read Page Images")
+        alert.addButton(withTitle: "Cancel")
+        switch alert.runModal() {
+        case .alertFirstButtonReturn: return false
+        case .alertSecondButtonReturn: return true
+        default: return nil
+        }
     }
 
     static var contentTypes: [UTType] {
@@ -411,10 +431,10 @@ enum Importer {
             panel.allowsMultipleSelection = false
             chosen = panel.runModal() == .OK ? panel.url : nil
         }
-        guard let chosen else { return }
+        guard let chosen, let fromImages = pdfChoice(chosen) else { return }
         Task {
             do {
-                let (project, original) = try await project(from: chosen)
+                let (project, original) = try await project(from: chosen, fromImages: fromImages)
                 newDocument { InnerVoiceDocument(project: project, original: original) }
                 StartWindowState.shared.lastError = nil
             } catch {

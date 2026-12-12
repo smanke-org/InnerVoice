@@ -441,6 +441,35 @@ func importsEveryFormat(_ format: String) throws {
     #expect(blocks.contains { $0.text.contains("wraps onto a second line") && $0.text.contains("on page one") })
 }
 
+@Test func readsPDFPagesFromTheirImages() throws {
+    let dir = tempDir()
+    let url = dir.appending(path: "book.pdf")
+    var box = CGRect(x: 0, y: 0, width: 612, height: 792)
+    let ctx = CGContext(url as CFURL, mediaBox: &box, nil)!
+    let font = NSFont(name: "Times-Roman", size: 12)!
+    for page in 1...2 {
+        ctx.beginPDFPage(nil)
+        var y: CGFloat = 720
+        for i in 1...4 {
+            let text = "    The lighthouse keeper walked down to the harbor every morning to count the boats, page \(page) part \(i)."
+            let framesetter = CTFramesetterCreateWithAttributedString(NSAttributedString(string: text, attributes: [.font: font]))
+            let path = CGPath(rect: CGRect(x: 72, y: y - 60, width: 468, height: 60), transform: nil)
+            CTFrameDraw(CTFramesetterCreateFrame(framesetter, CFRange(location: 0, length: 0), path, nil), ctx)
+            y -= 70
+        }
+        ctx.endPDFPage()
+    }
+    ctx.closePDF()
+    final class Steps: @unchecked Sendable { var all: [ImportProgress.Step] = []; let lock = NSLock() }
+    let steps = Steps()
+    let blocks = try ImportProgress.$report.withValue({ s in steps.lock.lock(); steps.all.append(s); steps.lock.unlock() }) {
+        try PDFImportMode.$fromImages.withValue(true) { try PDFReader.read(url) }
+    }
+    #expect(blocks.contains { $0.text.contains("lighthouse keeper walked") && $0.text.contains("count the boats") })
+    #expect(blocks.count >= 6, "\(blocks.map(\.text))")
+    #expect(steps.all.contains { $0.message.contains("page 2 of 2") && $0.fraction == 1 })
+}
+
 /// A printed book's PDF has mirrored margins: the text block sits further right on one side
 /// of the spread. An indent on the narrow-margin pages must still start a paragraph, even
 /// when the paragraph before ends on a full line.

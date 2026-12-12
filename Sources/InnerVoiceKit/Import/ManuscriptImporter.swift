@@ -18,7 +18,7 @@ public enum ImportError: LocalizedError, Equatable {
         case .noText(let name):
             "“\(name)” has no text in it."
         case .scannedPDF(let name):
-            "“\(name)” has no text, only pictures of pages. Export it with text, or run it through a text recognition app first."
+            "“\(name)” has no text, only pictures of pages. Open it again and choose Read Page Images."
         case .pagesWithoutPreview(let name):
             "Unable to read “\(name)”. In Pages, choose File › Export To › Word, then open the Word file."
         }

@@ -96,12 +96,13 @@ struct StartWindow: View {
             Task { try? await openDocument(at: url); dismissWindow(id: "start") }
             return
         }
+        guard let fromImages = Importer.pdfChoice(url) else { return }
         state.busy = true
         state.lastError = nil
         Task {
             defer { state.busy = false }
             do {
-                let (project, original) = try await Importer.project(from: url)
+                let (project, original) = try await Importer.project(from: url, fromImages: fromImages)
                 newDocument { InnerVoiceDocument(project: project, original: original) }
                 dismissWindow(id: "start")
             } catch {

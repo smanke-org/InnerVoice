@@ -101,9 +101,15 @@ public sealed partial class ProjectWindow
     {
         var path = await Dialogs.OpenFile(this, "Choose the Revised Manuscript", Dialogs.Manuscripts);
         if (path is null) return;
+        var fromImages = await Dialogs.PdfChoice(this, path);
+        if (fromImages is null) return;
         try
         {
-            var book = await Task.Run(() => InnerVoice.Core.Import.ManuscriptImporter.Read(path));
+            var book = await Task.Run(() =>
+            {
+                InnerVoice.Core.Import.PdfReader.FromImages = fromImages.Value;
+                return InnerVoice.Core.Import.ManuscriptImporter.Read(path);
+            });
             var result = RevisionMerger.Merge(Document.Project, book, Path.GetFileName(path));
             var oldIDs = Document.Project.Lines.Select(l => l.Id).ToHashSet();
             int carried = result.Project.Lines.Count(l => l.Source != AssignmentSource.None && oldIDs.Contains(l.Id));
