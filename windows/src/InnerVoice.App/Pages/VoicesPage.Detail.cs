@@ -249,10 +249,13 @@ public sealed partial class VoicesPage
     {
         bool chosen = current is not null && current.Engine == v.Engine && current.VoiceID == v.VoiceID;
         var used = UsedBy(v.VoiceID, c?.Id);
-        var caption = Describe(v) + (used.Count > 0 ? " · also " + string.Join(", ", used.Take(3)) : "");
+        bool moderated = v.Engine == VoiceEngine.Elevenlabs && ElevenLabsEngine.Shared.IsModerated(v.VoiceID);
+        var caption = (moderated ? "Live Moderation · " : "") + Describe(v) + (used.Count > 0 ? " · also " + string.Join(", ", used.Take(3)) : "");
         var (noteLine, noteButton) = AuditionNoteParts(v);
-        return ChoiceRow(v.Name + (v.Cloned ? " (Cloned)" : ""), caption, chosen, () => choose(v.Choice), () => Audition.Play(v.Choice, c, Document),
+        var row = ChoiceRow(v.Name + (v.Cloned ? " (Cloned)" : ""), caption, chosen, () => choose(v.Choice), () => Audition.Play(v.Choice, c, Document),
             noteLine, noteButton);
+        if (moderated) ToolTip.SetTip(row, ElevenLabsErrors.LiveModerationTip);
+        return row;
     }
 
     /// Audition Notes for a voice row (the Mac's voiceRow): the note under the description (up

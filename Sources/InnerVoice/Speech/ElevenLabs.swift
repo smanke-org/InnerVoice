@@ -66,6 +66,15 @@ final class ElevenLabs {
     /// Voices cloned from recordings (here or on elevenlabs.io). Never given out by casting:
     /// a real person's voice goes only where the narrator puts it.
     private(set) var clonedIDs: Set<String> = []
+    /// Voice Library voices whose owner turned on Live Moderation: ElevenLabs checks every
+    /// line they speak against its content policy and blocks some fiction. From the voice
+    /// list (`sharing.live_moderation_enabled`) and from a block, saved for the next launch.
+    private(set) var moderatedIDs: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "elevenlabs.moderated") ?? [])
+    private func setModerated(_ ids: Set<String>) {
+        guard ids != moderatedIDs else { return }
+        moderatedIDs = ids
+        if !SystemHooks.isTestRun { UserDefaults.standard.set(ids.sorted(), forKey: "elevenlabs.moderated") }
+    }
     /// Bumped when the key or consent changes.
     private(set) var revision = 0
 
@@ -206,6 +215,7 @@ final class ElevenLabs {
         guard let key = apiKey else { throw SpeechError.engineUnavailable(.elevenlabs) }
         var found: [VoiceInfo] = []
         var cloned: Set<String> = []
+        var moderated = moderatedIDs
         var token: String?
         repeat {
             var c = URLComponents(url: Self.host.appending(path: "v2/voices"), resolvingAgainstBaseURL: false)!
@@ -217,6 +227,9 @@ final class ElevenLabs {
             let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
             for v in obj["voices"] as? [[String: Any]] ?? [] {
                 guard var info = Self.voice(from: v) else { continue }
+                if let on = Self.liveModeration(v) {
+                    if on { moderated.insert(info.voiceID) } else { moderated.remove(info.voiceID) }
+                }
                 if Self.isClone(v) {
                     cloned.insert(info.voiceID)
                     info.detail = "Cloned"
@@ -226,7 +239,27 @@ final class ElevenLabs {
             token = (obj["has_more"] as? Bool ?? false) ? obj["next_page_token"] as? String : nil
         } while token != nil && found.count < 1000
         setVoices(found, cloned: cloned)
+        setModerated(moderated)
         return voices
+    }
+
+    /// The voice's Live Moderation setting, when the voice data says.
+    static func liveModeration(_ v: [String: Any]) -> Bool? {
+        (v["sharing"] as? [String: Any])?["live_moderation_enabled"] as? Bool
+    }
+
+    /// Asks ElevenLabs whether a voice has Live Moderation (after a block; no book text sent).
+    func checkLiveModeration(_ id: String) async -> Bool? {
+        guard let key = apiKey else { return nil }
+        var req = URLRequest(url: Self.host.appending(path: "v1/voices/\(id)"))
+        req.setValue(key, forHTTPHeaderField: "xi-api-key")
+        guard let (data, response) = try? await send(req), (response as? HTTPURLResponse)?.statusCode == 200,
+              let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+              let on = Self.liveModeration(obj) else { return nil }
+        var ids = moderatedIDs
+        if on { ids.insert(id) } else { ids.remove(id) }
+        setModerated(ids)
+        return on
     }
 
     /// Instant and Professional Voice Cloning both make a voice from a real person's recordings.
@@ -463,7 +496,14 @@ final class ElevenLabs {
             if let rate = request.choice.rate, rate != 1 { body["voice_settings"] = ["speed": min(1.2, max(0.7, rate))] }
             req.httpBody = try JSONSerialization.data(withJSONObject: body)
             let (data, response) = try await send(req)
-            try Self.throwIfFailed(response, data)
+            do {
+                try Self.throwIfFailed(response, data)
+            } catch ElevenLabsError.contentBlocked {
+                let id = request.choice.voiceID
+                let name = voices.first { $0.voiceID == id }?.name ?? "this voice"
+                let moderated = await checkLiveModeration(id) ?? moderatedIDs.contains(id)
+                throw ElevenLabsError.blocked(line: request.text, voice: name, liveModeration: moderated)
+            }
             ActivityStore.shared.record(ActivityKey.elevenLabsCharacters, count: piece.count)
             var usage = CloudUsageRecord(day: CloudUsageRecord.day(), book: request.usageBook ?? "", service: .elevenlabs, model: model.id)
             usage.characters = piece.count
@@ -525,6 +565,8 @@ final class ElevenLabs {
         case 429: throw ElevenLabsError.busy
         case _ where status.contains("voice_limit") || status.contains("voice_slots"): throw ElevenLabsError.voiceSlotsFull
         case _ where status.contains("voice_cloning") || status.contains("can_not_use_instant"): throw ElevenLabsError.cloningNeedsPaidPlan
+        // ElevenLabs' content check stopped the text ("may violate our Terms of Service").
+        case _ where status.contains("content_against_policy") || message.contains("violate our Terms"): throw ElevenLabsError.contentBlocked
         default:
             if status.contains("quota") { throw ElevenLabsError.outOfCredits }
             throw ElevenLabsError.server(http.statusCode, message)
@@ -551,6 +593,9 @@ enum ElevenLabsError: LocalizedError {
     case bookNotAllowed, badKey, outOfCredits, busy, offline, descriptionTooShort
     case cloneNeedsConsent, cloneNeedsName, cloneNeedsSample, cloningNeedsPaidPlan, voiceSlotsFull
     case server(Int, String)
+    /// The content check stopped the text; `render` turns it into `blocked` with the line and voice.
+    case contentBlocked
+    case blocked(line: String, voice: String, liveModeration: Bool)
 
     var errorDescription: String? {
         switch self {
@@ -565,8 +610,22 @@ enum ElevenLabsError: LocalizedError {
         case .cloningNeedsPaidPlan: "Voice cloning needs a paid ElevenLabs plan (Starter or above). Change plans at elevenlabs.io, then try again."
         case .voiceSlotsFull: "All of your ElevenLabs plan’s voice slots are in use. Delete a voice you no longer need in Settings › Voices, or at elevenlabs.io."
         case .offline: "Unable to reach ElevenLabs. Check the internet connection, or use a voice engine on this Mac."
-        case .server(let code, let message): "ElevenLabs couldn’t make the audio (\(code))\(message.isEmpty ? "" : ": " + message)."
+        case .server(let code, let message):
+            "ElevenLabs couldn’t make the audio (\(code))" + (message.isEmpty ? "." : ": " + message + (message.hasSuffix(".") ? "" : "."))
+        case .contentBlocked:
+            "ElevenLabs blocked this text: its content check says it may break ElevenLabs’ terms. It doesn’t say why."
+        case .blocked(let line, let voice, let moderated):
+            "ElevenLabs blocked the voice \(voice) from saying “\(Self.excerpt(line))”. ElevenLabs’ content check doesn’t say why. "
+                + (moderated
+                   ? "\(voice) is a Voice Library voice with Live Moderation: its owner had ElevenLabs check every line it speaks, which blocks some fiction. Give this character another voice, ideally one you designed or cloned, or reword the line."
+                   : "Give this character another voice, ideally one you designed or cloned, or reword the line. If you think the block is wrong, ElevenLabs can review it.")
         }
+    }
+
+    /// The start of a blocked line, short enough for an alert.
+    static func excerpt(_ line: String) -> String {
+        let flat = line.split(whereSeparator: \.isNewline).joined(separator: " ")
+        return flat.count > 90 ? String(flat.prefix(90)).trimmingCharacters(in: .whitespaces) + "…" : flat
     }
 }
 

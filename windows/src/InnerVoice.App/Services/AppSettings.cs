@@ -72,6 +72,8 @@ public sealed class AppSettings
     public DateTime? ElevenLabsConsent { get; set; }
     /// ElevenLabs' voice list as last fetched, so the Voices page shows it without asking.
     public List<CachedVoice>? ElevenLabsVoices { get; set; }
+    /// ElevenLabs voices with Live Moderation (the Mac's `elevenlabs.moderated`).
+    public List<string>? ElevenLabsModerated { get; set; }
     /// The ElevenLabs text-to-speech model the narrator chose; null: Eleven v4.
     public string? ElevenLabsModelID { get; set; }
     /// ElevenLabs' model list (with credit rates) as last fetched, so Settings shows it without asking.

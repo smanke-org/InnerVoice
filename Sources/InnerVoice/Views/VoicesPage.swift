@@ -915,6 +915,7 @@ struct VoiceChooser: View {
                 HStack(spacing: Space.sm) {
                     Text(v.name)
                     if !v.detail.isEmpty { Text(v.detail).font(.caption).foregroundStyle(.secondary) }
+                    if v.engine == .elevenlabs, ElevenLabs.shared.moderatedIDs.contains(v.voiceID) { LiveModerationBadge() }
                 }
                 Text(describe(v) + (users.isEmpty ? "" : " · Also " + users.joined(separator: ", ")))
                     .font(.caption)
@@ -1304,5 +1305,16 @@ struct AuditionNotesEditor: View {
         .padding(Space.md)
         .onAppear { text = AuditionNotes.shared.note(engine: engine, voiceID: voiceID) }
         .onChange(of: text) { _, new in AuditionNotes.shared.set(new, engine: engine, voiceID: voiceID) }
+    }
+}
+
+/// A Voice Library voice whose owner turned on Live Moderation: ElevenLabs checks every line
+/// it speaks and blocks some fiction, so it's a poor fit for mature scenes.
+struct LiveModerationBadge: View {
+    var body: some View {
+        Label("Live Moderation", systemImage: "eye.trianglebadge.exclamationmark")
+            .font(.caption)
+            .foregroundStyle(.orange)
+            .help("This voice’s owner turned on Live Moderation: ElevenLabs checks every line it speaks against its content policy and may block violent or mature scenes in fiction. Use a voice without it for those characters, or one you designed or cloned.")
     }
 }

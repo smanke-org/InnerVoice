@@ -33,7 +33,26 @@ public static class ElevenLabsErrors
     public const string CloningNeedsPaidPlan = "Voice cloning needs a paid ElevenLabs plan (Starter or above). Change plans at elevenlabs.io, then try again.";
     public const string VoiceSlotsFull = "All of your ElevenLabs plan’s voice slots are in use. Delete a voice you no longer need in Settings › Voices, or at elevenlabs.io.";
     public const string Offline = "Unable to reach ElevenLabs. Check the internet connection, or use a voice engine on this PC.";
-    public static string Server(int code, string message) => $"ElevenLabs couldn’t make the audio ({code}){(message.Length == 0 ? "" : ": " + message)}.";
+    public static string Server(int code, string message) =>
+        $"ElevenLabs couldn’t make the audio ({code})" + (message.Length == 0 ? "." : ": " + message + (message.EndsWith('.') ? "" : "."));
+    public const string ContentBlocked = "ElevenLabs blocked this text: its content check says it may break ElevenLabs’ terms. It doesn’t say why.";
+
+    /// A line ElevenLabs' content check blocked, naming the line and the voice (the Mac's
+    /// ElevenLabsError.blocked).
+    public static string Blocked(string line, string voice, bool liveModeration) =>
+        $"ElevenLabs blocked the voice {voice} from saying “{Excerpt(line)}”. ElevenLabs’ content check doesn’t say why. "
+        + (liveModeration
+            ? $"{voice} is a Voice Library voice with Live Moderation: its owner had ElevenLabs check every line it speaks, which blocks some fiction. Give this character another voice, ideally one you designed or cloned, or reword the line."
+            : "Give this character another voice, ideally one you designed or cloned, or reword the line. If you think the block is wrong, ElevenLabs can review it.");
+
+    /// The start of a blocked line, short enough for an alert.
+    public static string Excerpt(string line)
+    {
+        var flat = string.Join(" ", line.Split('\n', '\r').Where(p => p.Length > 0));
+        return flat.Length > 90 ? flat[..90].TrimEnd() + "…" : flat;
+    }
+
+    public const string LiveModerationTip = "This voice’s owner turned on Live Moderation: ElevenLabs checks every line it speaks against its content policy and may block violent or mature scenes in fiction. Use a voice without it for those characters, or one you designed or cloned.";
 }
 
 public sealed class ElevenLabsEngine : IVoiceEngine
@@ -100,6 +119,42 @@ public sealed class ElevenLabsEngine : IVoiceEngine
     public IReadOnlyList<VoiceInfo> Voices
     {
         get { lock (gate) return voices; }
+    }
+
+    HashSet<string> moderated = AppPaths.IsTestRun ? [] : [.. AppSettings.Current.ElevenLabsModerated ?? []];
+    /// Voice Library voices whose owner turned on Live Moderation: ElevenLabs checks every
+    /// line they speak and blocks some fiction. From the voice list and from a block.
+    public bool IsModerated(string voiceID) { lock (gate) return moderated.Contains(voiceID); }
+
+    void SetModerated(string id, bool on)
+    {
+        List<string> list;
+        lock (gate)
+        {
+            if (!(on ? moderated.Add(id) : moderated.Remove(id))) return;
+            list = moderated.Order().ToList();
+        }
+        if (!AppPaths.IsTestRun) Dispatcher.UIThread.Post(() => AppSettings.Update(s => s.ElevenLabsModerated = list));
+    }
+
+    /// The voice's Live Moderation setting, when the voice data says.
+    public static bool? LiveModeration(JsonObject v) =>
+        (v["sharing"] as JsonObject)?["live_moderation_enabled"] is JsonValue jv && jv.TryGetValue<bool>(out var on) ? on : null;
+
+    /// Asks ElevenLabs whether a voice has Live Moderation (after a block; no book text sent).
+    public async Task<bool?> CheckLiveModeration(string id, CancellationToken ct = default)
+    {
+        if (ApiKey is not { } k) return null;
+        try
+        {
+            if (await Send(HttpMethod.Get, "/v1/voices/" + Uri.EscapeDataString(id), k, null, ct) is JsonObject o && LiveModeration(o) is { } on)
+            {
+                SetModerated(id, on);
+                return on;
+            }
+        }
+        catch (Exception) { }
+        return null;
     }
 
     /// Voices cloned from recordings (here or on elevenlabs.io). Never given out by casting.
@@ -255,7 +310,11 @@ public sealed class ElevenLabsEngine : IVoiceEngine
             var path = "/v2/voices?page_size=100" + (token is null ? "" : "&next_page_token=" + Uri.EscapeDataString(token));
             var obj = await Send(HttpMethod.Get, path, k, null, ct);
             foreach (var v in obj?["voices"] as JsonArray ?? [])
-                if (v is JsonObject o && FromJson(o) is { } info) found.Add(info);
+                if (v is JsonObject o && FromJson(o) is { } info)
+                {
+                    found.Add(info);
+                    if (LiveModeration(o) is { } on) SetModerated(info.VoiceID, on);
+                }
             token = obj?["has_more"] is JsonValue hm && hm.TryGetValue<bool>(out var more) && more ? Str(obj, "next_page_token") : null;
         } while (token is not null && found.Count < 1000);
         SetVoices(found);
@@ -389,7 +448,18 @@ public sealed class ElevenLabsEngine : IVoiceEngine
             ct.ThrowIfCancellationRequested();
             var body = new JsonObject { ["text"] = piece, ["model_id"] = model.Id, ["seed"] = Seed(piece + request.Choice.VoiceID) };
             if (request.Choice.Rate is { } rate && rate != 1) body["voice_settings"] = new JsonObject { ["speed"] = Math.Clamp(rate, 0.7, 1.2) };
-            var bytes = await SendForBytes($"/v1/text-to-speech/{Uri.EscapeDataString(request.Choice.VoiceID)}?output_format=pcm_24000", k, body, ct);
+            byte[] bytes;
+            try
+            {
+                bytes = await SendForBytes($"/v1/text-to-speech/{Uri.EscapeDataString(request.Choice.VoiceID)}?output_format=pcm_24000", k, body, ct);
+            }
+            catch (SpeechException e) when (e.ContentBlocked)
+            {
+                var id = request.Choice.VoiceID;
+                var name = Voices.FirstOrDefault(v => v.VoiceID == id)?.Name ?? "this voice";
+                bool on = await CheckLiveModeration(id, ct) ?? IsModerated(id);
+                throw new SpeechException(ElevenLabsErrors.Blocked(request.Text, name, on)) { ContentBlocked = true };
+            }
             int count = piece.Length;
             var book = request.UsageBook ?? "";
             var modelId = model.Id;
@@ -593,6 +663,8 @@ public sealed class ElevenLabsEngine : IVoiceEngine
             : null;
         var message = Str(detail as JsonObject, "message") ?? (detail is JsonValue dv && dv.TryGetValue<string>(out var ds) ? ds : null) ?? list ?? "";
         SpeechLog.Write($"ElevenLabs {code} {path.Split('?')[0]}: {status} {(message.Length > 300 ? message[..300] : message)}");
+        // ElevenLabs' content check stopped the text ("may violate our Terms of Service").
+        bool blocked = status.Contains("content_against_policy") || message.Contains("violate our Terms");
         string text = code switch
         {
             401 when status.Contains("permission") => ElevenLabsErrors.Server(401, message),
@@ -602,8 +674,9 @@ public sealed class ElevenLabsEngine : IVoiceEngine
             _ when status.Contains("voice_limit") || status.Contains("voice_slots") => ElevenLabsErrors.VoiceSlotsFull,
             _ when status.Contains("voice_cloning") || status.Contains("can_not_use_instant") => ElevenLabsErrors.CloningNeedsPaidPlan,
             _ when status.Contains("quota") => ElevenLabsErrors.OutOfCredits,
+            _ when blocked => ElevenLabsErrors.ContentBlocked,
             _ => ElevenLabsErrors.Server(code, message),
         };
-        return new SpeechException(text) { Busy = code == 429 || status.Contains("busy") || status.Contains("too_many") };
+        return new SpeechException(text) { Busy = code == 429 || status.Contains("busy") || status.Contains("too_many"), ContentBlocked = blocked };
     }
 }

@@ -1546,6 +1546,18 @@ enum SelfTest {
                 check("a 422 says why", error.localizedDescription.contains("seed: Input should be"), error.localizedDescription)
             }
         }
+        // A line ElevenLabs' content check blocks names the line and the voice, and says why
+        // (Live Moderation), and the Voices page marks that voice from then on.
+        FakeElevenLabs.status = 403
+        SpeechRenderer.shared.clearCache()
+        if let seg = lines.last, let req = r.request(for: seg) {
+            do { _ = try await SpeechRenderer.shared.render(req); check("a blocked line names the line and voice", false) } catch {
+                let m = error.localizedDescription
+                let words = req.text.split(separator: " ").prefix(3).joined(separator: " ")
+                check("a blocked line names the line and voice", m.contains(words) && m.contains("Live Moderation") && !m.contains(".."), m)
+                check("a blocked voice is marked Live Moderation", eleven.moderatedIDs.contains(req.choice.voiceID))
+            }
+        }
         FakeElevenLabs.status = 200
         // Seeds stay under 2^31, and text with nothing to say isn't sent.
         let seedsOK = ["a", "Mara", "The lamp turned slowly", "x\u{1F}y"].allSatisfy { (0..<2_147_483_647).contains(ElevenLabs.seed($0)) }
@@ -2032,6 +2044,8 @@ nonisolated final class FakeElevenLabs: URLProtocol, @unchecked Sendable {
                 var pcm = Data()
                 for i in 0..<12_000 { var v = Int16(sin(Double(i) / 24_000 * 2 * .pi * 220) * 8000).littleEndian; pcm.append(Data(bytes: &v, count: 2)) }
                 body = pcm
+            } else if code == 403 {
+                body = Data(#"{"detail":{"status":"content_against_policy","message":"The text you are trying to use may violate our Terms of Service and has been blocked. You have been partially refunded for this request."}}"#.utf8)
             } else if code == 422 {
                 body = Data(#"{"detail":[{"loc":["body","seed"],"msg":"Input should be less than or equal to 2147483647","type":"less_than_equal"}]}"#.utf8)
             } else {
@@ -2048,6 +2062,9 @@ nonisolated final class FakeElevenLabs: URLProtocol, @unchecked Sendable {
         } else if url.path.hasPrefix("/v1/voices/"), url.path.hasSuffix("/edit") {
             Self.editRequests.append(rawBody())
             body = Data(#"{"status":"ok"}"#.utf8)
+        } else if url.path.hasPrefix("/v1/voices/"), request.httpMethod ?? "GET" == "GET" {
+            code = 200
+            body = Data(#"{"voice_id":"x","name":"Library Voice","sharing":{"live_moderation_enabled":true}}"#.utf8)
         } else if url.path.hasPrefix("/v1/voices/"), request.httpMethod == "DELETE" {
             Self.deleted.append(url.lastPathComponent)
             body = Data(#"{"status":"ok"}"#.utf8)

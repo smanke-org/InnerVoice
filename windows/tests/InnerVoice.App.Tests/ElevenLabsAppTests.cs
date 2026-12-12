@@ -337,4 +337,22 @@ public class ElevenLabsAppTests
         Assert.Contains("text: field required", ElevenLabsEngine.Failure(422, "/x", "{\"detail\":[{\"loc\":[\"body\",\"text\"],\"msg\":\"field required\"}]}"u8.ToArray()).Message);
         Assert.Equal(2, ElevenLabsEngine.Chunks(string.Join(" ", Enumerable.Repeat("A short sentence here.", 120)), 2000).Count);
     }
+
+    [AvaloniaFact]
+    public void ABlockedLineNamesTheLineAndTheVoice()
+    {
+        var blocked = ElevenLabsEngine.Failure(403, "/v1/text-to-speech/v1",
+            "{\"detail\":{\"status\":\"content_against_policy\",\"message\":\"The text you are trying to use may violate our Terms of Service and has been blocked. You have been partially refunded for this request.\"}}"u8.ToArray());
+        Assert.True(blocked.ContentBlocked);
+        Assert.False(blocked.Busy);
+        var m = ElevenLabsErrors.Blocked("“Stay back,” Mara said, raising the lamp.", "Alice", liveModeration: true);
+        Assert.Contains("Alice", m);
+        Assert.Contains("Stay back", m);
+        Assert.Contains("Live Moderation", m);
+        Assert.DoesNotContain("Live Moderation", ElevenLabsErrors.Blocked("Hello.", "Bram", false));
+        Assert.DoesNotContain("..", ElevenLabsErrors.Server(403, "Blocked."));
+        Assert.EndsWith("…", ElevenLabsErrors.Excerpt(new string('a', 200)));
+        Assert.True(ElevenLabsEngine.LiveModeration((JsonObject)JsonNode.Parse("{\"sharing\":{\"live_moderation_enabled\":true}}")!));
+        Assert.Null(ElevenLabsEngine.LiveModeration((JsonObject)JsonNode.Parse("{\"sharing\":null}")!));
+    }
 }
