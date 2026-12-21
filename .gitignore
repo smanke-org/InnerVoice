@@ -9,3 +9,5 @@ xcuserdata/
 Frameworks/
 .claude/*
 !.claude/skills/
+# The App Store provisioning profile (build_appstore.sh): per developer account, never committed.
+Resources/AppStore/embedded.provisionprofile

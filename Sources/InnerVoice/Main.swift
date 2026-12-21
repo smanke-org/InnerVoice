@@ -6,14 +6,17 @@ import AppKit
 @main
 enum Main {
     static func main() {
-        if let code = AgentCLI.runIfRequested() { exit(code) }
+        // The App Store copy has no innervoice command (Distribution).
+        if !Distribution.appStore, let code = AgentCLI.runIfRequested() { exit(code) }
         VoicePack.pinHubCache()
         // Every test run (agent test copies, snapshots, --selftest), not only the agent's:
         // a snapshot run once reopened the person's real book through window restoration
         // and photographed it instead of the sample.
         if AgentSocket.isTestRun || SystemHooks.isTestRun { AgentDemo.isolateTestRun() }
         // A copy updated from 0.1.2 arrives as "Inner Voice.app" and renames itself.
-        if !SystemHooks.isTestRun || ProcessInfo.processInfo.environment["INNERVOICE_RENAME_TEST"] != nil,
+        // Never the App Store copy: the store installs it, under its own name.
+        if !Distribution.appStore,
+           !SystemHooks.isTestRun || ProcessInfo.processInfo.environment["INNERVOICE_RENAME_TEST"] != nil,
            MainActor.assumeIsolated({ AppRename.renameIfNeeded() }) {
             RunLoop.main.run()
         }

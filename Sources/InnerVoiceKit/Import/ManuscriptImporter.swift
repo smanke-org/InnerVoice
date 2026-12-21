@@ -252,10 +252,18 @@ enum AttributedReader {
 // MARK: - Zip packages
 
 enum Zip {
-    /// Unpacks a zip into a fresh temporary folder with ditto.
+    /// Unpacks a zip into a fresh temporary folder with ditto. The Mac App Store build
+    /// (`-D MAC_APP_STORE`, sandboxed) unpacks it in process with `ZipFile` first, so it
+    /// doesn't depend on a child process reaching the file the person chose; ditto is only
+    /// its fallback for zips `ZipFile` can't read (zip64, unusual compression).
     static func unpack(_ url: URL) throws -> URL {
         let dest = FileManager.default.temporaryDirectory.appending(path: "InnerVoice-import-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: dest, withIntermediateDirectories: true)
+        #if MAC_APP_STORE
+        if (try? unpackInProcess(url, into: dest)) != nil { return dest }
+        try? FileManager.default.removeItem(at: dest)
+        try FileManager.default.createDirectory(at: dest, withIntermediateDirectories: true)
+        #endif
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
         p.arguments = ["-x", "-k", url.path, dest.path]
@@ -266,6 +274,21 @@ enum Zip {
             throw ImportError.unreadable(url.lastPathComponent, "The file looks damaged.")
         }
         return dest
+    }
+
+    /// Writes every entry of the zip under `dest`, refusing any name that would land
+    /// outside it (absolute paths, "..").
+    static func unpackInProcess(_ url: URL, into dest: URL) throws {
+        let entries = try ZipFile.entries(in: Data(contentsOf: url, options: .mappedIfSafe))
+        let root = dest.standardizedFileURL.path + "/"
+        for (name, data) in entries {
+            let file = dest.appending(path: name).standardizedFileURL
+            guard !name.hasPrefix("/"), file.path.hasPrefix(root) else {
+                throw ImportError.unreadable(url.lastPathComponent, "The file looks damaged.")
+            }
+            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try data.write(to: file)
+        }
     }
 }
 

@@ -75,8 +75,8 @@ struct HelpView: View {
 
     private var matches: [HelpTopic] {
         let query = state.query.trimmingCharacters(in: .whitespaces).lowercased()
-        guard !query.isEmpty else { return HelpTopic.allCases }
-        return HelpTopic.allCases.filter { topic in
+        guard !query.isEmpty else { return HelpTopic.shown }
+        return HelpTopic.shown.filter { topic in
             topic.title.lowercased().contains(query) || topic.blocks.contains { $0.searchText.lowercased().contains(query) }
         }
     }

@@ -24,7 +24,10 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         NotificationCenter.default.addObserver(forName: AppPresence.menuBarDidChange, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.statusItem?.isVisible = MenuHub.shared.showsOwnIcon }
         }
-        MenuHub.shared.start(menu: { SystemMenu.make(forHub: true) }, icon: { Self.icon })
+        // ToolHUD is reached over Mach ports, which the sandbox shuts off (Distribution).
+        if !Distribution.appStore {
+            MenuHub.shared.start(menu: { SystemMenu.make(forHub: true) }, icon: { Self.icon })
+        }
     }
 
     private static var icon: NSImage? {
@@ -91,7 +94,9 @@ enum SystemMenu {
             .showIcon("gearshape")
         menu.addItem(withTitle: "\(AppInfo.name) Help", action: #selector(SystemMenuTarget.help), target: target)
             .showIcon("questionmark.circle")
-        if let staged = AutoUpdater.shared.staged {
+        if Distribution.appStore {
+            // The Mac App Store updates its own copy.
+        } else if let staged = AutoUpdater.shared.staged {
             menu.addItem(withTitle: "Update to \(staged.version) Now", action: #selector(SystemMenuTarget.installStaged), target: target)
                 .showIcon("arrow.down.circle")
         } else if let pending = UpdateAvailability.shared.pending {

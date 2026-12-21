@@ -97,6 +97,11 @@ final class SettingsSync: ObservableObject {
         } else if let store = ProcessInfo.processInfo.environment["APP_STORE"], !store.isEmpty {
             // A test run (APP_STORE) never reaches the real iCloud copy.
             folder = URL(fileURLWithPath: store).deletingLastPathComponent().appendingPathComponent("SettingsSync")
+        } else if Distribution.appStore {
+            // Sandboxed, the App Store copy can't reach iCloud Drive/InnerVoice; it syncs
+            // through its own iCloud container instead (iCloud.com.smanke.InnerVoice in its
+            // entitlements). So its settings follow other App Store copies, not DMG copies.
+            folder = appStoreContainer ?? URL(fileURLWithPath: "/nonexistent/iCloud/InnerVoice/Settings")
         } else {
             folder = FileManager.default.homeDirectoryForCurrentUser
                 .appendingPathComponent("Library/Mobile Documents/com~apple~CloudDocs/InnerVoice")
@@ -104,8 +109,14 @@ final class SettingsSync: ObservableObject {
         return folder.appendingPathComponent("Settings.plist")
     }
 
+    /// The App Store copy's iCloud container, or nil when iCloud Drive is off. Looked up once:
+    /// the first lookup can take a moment, and the container doesn't move while the app runs.
+    private nonisolated static let appStoreContainer: URL? =
+        FileManager.default.url(forUbiquityContainerIdentifier: nil)?.appendingPathComponent("Settings")
+
     var iCloudDriveAvailable: Bool {
-        FileManager.default.fileExists(atPath: Self.file.deletingLastPathComponent().deletingLastPathComponent().path)
+        if Distribution.appStore { return Self.appStoreContainer != nil }
+        return FileManager.default.fileExists(atPath: Self.file.deletingLastPathComponent().deletingLastPathComponent().path)
     }
 
     private init() {

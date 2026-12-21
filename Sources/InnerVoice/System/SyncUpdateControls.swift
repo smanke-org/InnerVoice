@@ -28,9 +28,26 @@ struct SyncUpdateSections: View {
         } header: {
             Text("iCloud")
         } footer: {
-            SystemCaption("Appearance, the accent color, asking before quitting, where InnerVoice appears and the update choices follow you to every Mac signed in to the same iCloud account with sync turned on. Your projects never sync: they stay where you saved them.")
+            SystemCaption(Distribution.appStore
+                ? "Appearance, the accent color, asking before quitting and where InnerVoice appears follow you to every Mac signed in to the same iCloud account with sync turned on. Your projects never sync: they stay where you saved them."
+                : "Appearance, the accent color, asking before quitting, where InnerVoice appears and the update choices follow you to every Mac signed in to the same iCloud account with sync turned on. Your projects never sync: they stay where you saved them.")
         }
 
+        if Distribution.appStore {
+            // The Mac App Store updates this copy, so only the version and its notes show.
+            Section {
+                LabeledContent("Version \(AppInfo.displayVersion)") {
+                    Button("What's New…") { WhatsNew.shared.show(asked: true) }
+                }
+            } footer: {
+                SystemCaption("The App Store keeps InnerVoice up to date.")
+            }
+        } else {
+            updateSection
+        }
+    }
+
+    private var updateSection: some View {
         Section {
             Picker("When an update is available", selection: $updater.policy) {
                 ForEach(UpdatePolicy.allCases, id: \.self) { Text($0.title).tag($0) }

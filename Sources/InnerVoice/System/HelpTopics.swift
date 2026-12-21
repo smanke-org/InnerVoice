@@ -25,6 +25,12 @@ enum HelpTopic: String, CaseIterable, Identifiable, Hashable {
 
     var id: String { rawValue }
 
+    /// The pages this copy shows: the App Store copy has no updater and no innervoice
+    /// command, so their pages are left out (Distribution).
+    static var shown: [HelpTopic] {
+        Distribution.appStore ? allCases.filter { $0 != .updates && $0 != .commandLine } : allCases
+    }
+
     var title: String {
         switch self {
         case .gettingStarted: "Getting Started"
@@ -71,7 +77,12 @@ enum HelpTopic: String, CaseIterable, Identifiable, Hashable {
         }
     }
 
+    /// The page's blocks, without any this copy leaves out (an empty text).
     var blocks: [HelpBlock] {
+        allBlocks.filter { if case .text("") = $0 { false } else { true } }
+    }
+
+    private var allBlocks: [HelpBlock] {
         switch self {
         case .gettingStarted: [
             .text("InnerVoice reads your audiobook manuscript with an AI that runs on your Mac, colors every spoken line by the character who says it, and gives you the cast with a summary of each character, and a voice for each one: notes on how they sound when you narrate, or an AI voice when you produce with AI voices."),
@@ -481,7 +492,9 @@ enum HelpTopic: String, CaseIterable, Identifiable, Hashable {
 
         case .settings: [
             .keys([
-                ("General", "Appearance, asking before quitting, the Dock and menu bar icons, iCloud and updates"),
+                ("General", Distribution.appStore
+                    ? "Appearance, asking before quitting, the Dock and menu bar icons and iCloud"
+                    : "Appearance, asking before quitting, the Dock and menu bar icons, iCloud and updates"),
                 ("Manuscript", "The typeface, text size, line spacing, and initials, first names or full names in the margin"),
                 ("AI", "The model"),
                 ("Voices", "Table reads, written text, the voice engines and saved audio"),
@@ -495,9 +508,9 @@ enum HelpTopic: String, CaseIterable, Identifiable, Hashable {
             .text("Click the 123 button to the right of the book's name at the top of the window to see how many words the book has and how many billable characters, the letters, numbers, spaces and punctuation a cloud voice would be sent (headings count, scene breaks don't), and what the whole book would cost once with ElevenLabs (credits), Speechify and Gemini TTS, your book's engine first. Book Stats… there opens the rest of the book's numbers. Both numbers change as you delete text. Retakes and changed lines cost again, and your plan's monthly allowance isn't taken off."),
             .heading("Where InnerVoice appears"),
             .text("Show InnerVoice in the Dock, the menu bar, both, or neither. The menu bar menu has New from Manuscript…, Open…, Open Recent and Settings…. With neither, open InnerVoice again from Applications or Spotlight to get back to Settings. With the Dock icon on, its right-click menu has Settings…."),
-            .text("While ToolHUD is running, InnerVoice's menu moves into ToolHUD's menu bar menu as a submenu, with Tag Speakers and Teleprompter for the project in front. To keep the icon in the menu bar, turn off \"Put in ToolHUD's menu while ToolHUD is running\" in Settings › General."),
+            .text(Distribution.appStore ? "" : "While ToolHUD is running, InnerVoice's menu moves into ToolHUD's menu bar menu as a submenu, with Tag Speakers and Teleprompter for the project in front. To keep the icon in the menu bar, turn off \"Put in ToolHUD's menu while ToolHUD is running\" in Settings › General."),
             .heading("Sync"),
-            .text("With \"Sync settings with your other Macs\" on, appearance, the accent color, asking before quitting, where InnerVoice appears and the update choices follow you to every Mac signed in to the same iCloud account. Projects never sync; they are files you keep where you like."),
+            .text("With \"Sync settings with your other Macs\" on, appearance, the accent color, asking before quitting, where InnerVoice appears\(Distribution.appStore ? "" : " and the update choices") follow you to every Mac signed in to the same iCloud account. Projects never sync; they are files you keep where you like."),
         ]
 
         case .updates: [

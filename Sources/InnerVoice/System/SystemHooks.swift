@@ -71,12 +71,17 @@ enum SystemHooks {
 
         AppPresence.applyDock()
         StatusItemController.shared.start()
-        ShortcutsLensReport.start { ShortcutCatalog.reported }
+        // ShortcutsLens and ToolHUD are reached by distributed notifications and Mach ports,
+        // which the sandbox shuts off: the App Store copy leaves both out.
+        if !Distribution.appStore { ShortcutsLensReport.start { ShortcutCatalog.reported } }
 
         AutoUpdater.shared.appBusyReason = { busyReason?() }
         SettingsSync.shared.onApply = { onSettingsSynced?() }
         if newInstall { SettingsSync.shared.adoptOnNewInstall() }
         SettingsSync.shared.start()
+
+        // The Mac App Store updates its own copy; the updater is for the DMG copy only.
+        guard !Distribution.appStore else { return }
 
         // Debug builds leave updates to the real app unless an updater test asks: they share the
         // installed app's defaults, and a stray one stamping update.lastCheck every hour once
@@ -158,7 +163,7 @@ struct SystemAppCommands: Commands {
     var body: some Commands {
         CommandGroup(replacing: .appInfo) {
             Button("About \(AppInfo.name)") { AppInfo.showAbout() }
-            UpdateMenuButton()
+            if !Distribution.appStore { UpdateMenuButton() }
         }
         // Settings is an AppKit window (see SettingsWindow), so the app menu item is ours.
         CommandGroup(replacing: .appSettings) {
@@ -216,8 +221,10 @@ struct SystemGeneralSettings: View {
                 .help("The Dock icon's right-click menu opens Settings.")
             Toggle("Show in menu bar", isOn: $showInMenuBar)
                 .help("A menu bar menu with New from Manuscript…, Open…, Open Recent and Settings….")
-            Toggle("Put in ToolHUD’s menu while ToolHUD is running", isOn: $hub.foldIntoToolHUD)
-                .help("ToolHUD shows this menu as a submenu of its own, and InnerVoice’s icon leaves the menu bar until ToolHUD quits.")
+            if !Distribution.appStore {
+                Toggle("Put in ToolHUD’s menu while ToolHUD is running", isOn: $hub.foldIntoToolHUD)
+                    .help("ToolHUD shows this menu as a submenu of its own, and InnerVoice’s icon leaves the menu bar until ToolHUD quits.")
+            }
             if !showInDock && !showInMenuBar {
                 SystemCaption(AppPresence.hiddenEverywhereNote(appName: AppInfo.name, settingsName: "Settings"))
             }

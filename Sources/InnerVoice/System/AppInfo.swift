@@ -1,5 +1,18 @@
 import Foundation
 
+/// Which build this is: the Developer ID copy from the DMG, or the Mac App Store copy
+/// (`build_appstore.sh`, compiled with `-D MAC_APP_STORE`). The App Store copy is sandboxed
+/// and leaves out what the store doesn't allow: the updater (the store updates it), the
+/// `innervoice` command and innervoice:// links, renaming itself, and talking to ToolHUD and
+/// ShortcutsLens. Check this rather than `#if`, so both builds compile the same code.
+enum Distribution {
+    #if MAC_APP_STORE
+    nonisolated static let appStore = true
+    #else
+    nonisolated static let appStore = false
+    #endif
+}
+
 /// Version details read from the bundle, so the number shown in About, Settings and the
 /// menu bar menu always matches what was actually built rather than a hardcoded copy.
 enum AppInfo {

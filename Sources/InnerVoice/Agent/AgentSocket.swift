@@ -32,7 +32,9 @@ nonisolated enum AgentSocket {
     /// Whether this copy of the app should answer the CLI. Snapshot and self-test runs (and a
     /// Release build given APP_STORE) don't: they would take over the real app's socket.
     @MainActor static var shouldListen: Bool {
-        isTestRun || !SystemHooks.isTestRun
+        // The App Store copy has no innervoice command or links (Distribution).
+        guard !Distribution.appStore else { return false }
+        return isTestRun || !SystemHooks.isTestRun
     }
 
     private static func address(_ path: String) throws -> sockaddr_un {

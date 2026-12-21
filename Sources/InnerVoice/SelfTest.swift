@@ -1078,7 +1078,7 @@ enum SelfTest {
         let voice = VoiceChoice(engine: .orpheus, voiceID: "leo")
         earlier.characters[tom].setVoice(CastVoice(choice: voice, confidence: 1, source: .user), for: .orpheus)
         earlier.characters[tom].voiceNotes = "Low and slow, from the earlier book."
-        let url = URL(fileURLWithPath: "/tmp/innervoice-selftest-series.innervoice")
+        let url = FileManager.default.temporaryDirectory.appending(path: "innervoice-selftest-series.innervoice")
         do {
             try InnerVoiceDocument.archive(.init(project: earlier, audio: [:], original: nil)).write(to: url)
             let read = try InnerVoiceDocument.readProject(at: url)

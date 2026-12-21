@@ -15,6 +15,11 @@ config=release
 [[ " $* " == *" --debug "* ]] && config=debug
 args=(-c $config --package-path "$here")
 # Apple silicon only: the speech models run on MLX.
+# build_appstore.sh sets INNERVOICE_APPSTORE=1: compiled with -D MAC_APP_STORE in its own
+# build folder (so the two builds don't rebuild each other), assembled in .build/appstore,
+# and left unsigned here; build_appstore.sh edits Info.plist and signs it for the store.
+appstore=${INNERVOICE_APPSTORE:-}
+[[ -n "$appstore" ]] && args+=(--scratch-path "$here/.build/appstore-spm" -Xswiftc -DMAC_APP_STORE)
 
 [[ -d "$here/Frameworks/llama.xcframework" ]] || "$here/Tools/fetch_llama.sh"
 
@@ -30,7 +35,8 @@ if [[ ! -x "$bindir/$name" || ! "$bindir/$name" -nt "$marker" ]]; then
   exit 1
 fi
 
-app="$here/.build/app/$display.app"
+outdir=app; [[ -n "$appstore" ]] && outdir=appstore
+app="$here/.build/$outdir/$display.app"
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$app/Contents/Frameworks"
 cp "$bindir/$name" "$app/Contents/MacOS/$name"
@@ -50,6 +56,7 @@ cp -X "$here/Resources/AppIcon.icns" "$app/Contents/Resources/"
 for b in "$bindir"/*.bundle; do ditto "$b" "$app/Contents/Resources/${b:t}"; done
 [[ -f "$app/Contents/Resources/mlx-swift_Cmlx.bundle/Contents/Resources/default.metallib" ]] || { echo "build failed: no MLX metallib"; exit 1; }
 xattr -cr "$app"
+[[ -n "$appstore" ]] && { echo "assembled $app (App Store build, unsigned)"; exit 0; }
 
 identity="${SIGN_IDENTITY:-}"
 [[ -n "$identity" ]] || identity=$(security find-identity -v -p codesigning 2>/dev/null | grep -m1 -o '"Developer ID Application: [^"]*"' | tr -d '"' || true)
