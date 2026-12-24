@@ -117,6 +117,7 @@ final class SystemMenuTarget: NSObject {
     static let shared = SystemMenuTarget()
 
     private func bringForward() {
+        AppPresence.willShowWindow()
         NSApp.activate(ignoringOtherApps: true)
     }
 

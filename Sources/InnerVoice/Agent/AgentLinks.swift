@@ -85,6 +85,7 @@ enum AgentLinks {
     }
 
     private static func bringForward(_ entry: OpenProjects.Entry?) {
+        AppPresence.willShowWindow()
         NSApp.activate()
         if let entry, let window = window(of: entry) {
             if window.isMiniaturized { window.deminiaturize(nil) }

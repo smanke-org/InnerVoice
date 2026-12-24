@@ -160,6 +160,7 @@ final class WhatsNew: ObservableObject {
         }
         window?.title = "What's New in \(AppInfo.name)"
         window?.center()
+        AppPresence.willShowWindow()
         NSApp.activate(ignoringOtherApps: true)
         window?.makeKeyAndOrderFront(nil)
     }

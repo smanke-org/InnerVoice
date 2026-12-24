@@ -59,6 +59,7 @@ enum SystemHooks {
     // MARK: App delegate
 
     static func didFinishLaunching() {
+        AppPresence.followWindows()
         // Before anything saves a setting: an empty domain means a brand-new install.
         let newInstall = SettingsSync.domainIsEmpty()
         Diagnostics.note("launch \(AppInfo.displayVersion) from \(Bundle.main.bundlePath)")
@@ -139,6 +140,7 @@ enum SystemHooks {
 
     /// Opens Settings from anywhere, including AppKit menus with no SwiftUI view at hand.
     static func openSettings() {
+        AppPresence.willShowWindow()
         NSApp.activate(ignoringOtherApps: true)
         if let settingsOpener {
             settingsOpener()
@@ -219,6 +221,11 @@ struct SystemGeneralSettings: View {
         Section {
             Toggle("Show in Dock", isOn: $showInDock)
                 .help("The Dock icon's right-click menu opens Settings.")
+            if !showInDock {
+                Text(AppPresence.dockNote)
+                    .font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             Toggle("Show in menu bar", isOn: $showInMenuBar)
                 .help("A menu bar menu with New from Manuscript…, Open…, Open Recent and Settings….")
             if !Distribution.appStore {
