@@ -1,11 +1,14 @@
 import Foundation
 
-/// What each cloud voice service offers (its models and voices), read from the service's
+/// What each cloud service offers (its models and voices), read from the service's
 /// own API so new models and voices appear without an InnerVoice update. This keeps what
 /// was seen and when, and works out what's new and whether a chosen model was retired.
 /// A refresh only updates the lists: the model a narrator chose is never changed for them.
 public enum CatalogService: String, CaseIterable, Codable, Hashable, Identifiable, Sendable {
-    case elevenlabs, speechify, gemini
+    case elevenlabs, speechify, gemini, claude, openai, geminiText
+
+    /// The services in Settings › Voices; the text models are in Settings › AI.
+    public static let voiceServices: [CatalogService] = [.elevenlabs, .speechify, .gemini]
 
     public var id: String { rawValue }
     public var title: String {
@@ -13,6 +16,9 @@ public enum CatalogService: String, CaseIterable, Codable, Hashable, Identifiabl
         case .elevenlabs: "ElevenLabs"
         case .speechify: "Speechify"
         case .gemini: "Gemini TTS"
+        case .claude: "Claude"
+        case .openai: "ChatGPT"
+        case .geminiText: "Gemini"
         }
     }
 }
@@ -81,6 +87,9 @@ public enum ServiceCatalog {
     /// The closest model to suggest when the chosen one is retired: the newest one that
     /// shares its family name (text before the version), else the first listed.
     public static func suggestion(for retired: String, in models: [String]) -> String? {
+        // "claude-opus-5-5": the family is "claude-opus-", whatever the version.
+        // "gpt-6.2-sol": "gpt-sol". The lists are newest first.
+        if let kind = TextPricing.family(of: retired), let same = models.first(where: { TextPricing.family(of: $0) == kind }) { return same }
         let family = retired.replacingOccurrences(of: #"[_-]?v?\d[\w.]*$"#, with: "", options: .regularExpression)
         return models.first { !family.isEmpty && $0.hasPrefix(family) } ?? models.first
     }

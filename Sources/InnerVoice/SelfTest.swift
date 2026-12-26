@@ -1880,9 +1880,18 @@ enum SelfTest {
         seriesVoices(doc, undo: undo)
         computerPronunciations(doc, undo: undo)
         await claudeFeatures()
+        await cloudTextServices()
+        await omlx()
 
         if let path = ProcessInfo.processInfo.environment["APP_SELFTEST_MODEL"] {
             await liveModel(path: path)
+        }
+        // "http://127.0.0.1:8123 <key> <model id>": tags the sample with a real oMLX server.
+        if let live = ProcessInfo.processInfo.environment["APP_SELFTEST_OMLX"]?.split(separator: " ").map(String.init), live.count == 3 {
+            do {
+                try await OMLXServer.shared.connect(address: live[0], key: live[1])
+                await liveModel(path: "omlx:" + live[2])
+            } catch { check("connects to the real oMLX server", false, error.localizedDescription) }
         }
     }
 
@@ -1898,7 +1907,7 @@ enum SelfTest {
         let toneAsks = doc.project.chapters.indices.map { TonePrompt.chunks(project: doc.project, index: doc.index, chapterIndex: $0).reduce(0) { $0 + $1.labels.count } }
         print("LIVE tone questions per chapter before tagging: \(toneAsks)")
         let manager = ModelManager.shared
-        manager.selection = path == "apple" ? "apple" : "file:" + path
+        manager.selection = path == "apple" || path.hasPrefix("omlx:") ? path : "file:" + path
         let start = Date()
         doc.tagging.tagSpeakers(undoManager: nil)
         while doc.tagging.isRunning { try? await Task.sleep(for: .milliseconds(200)) }
@@ -1969,7 +1978,8 @@ enum SelfTest {
             try? await Task.sleep(for: .milliseconds(100))
         }
         print(String(format: "LIVE summaries in %.0f s: %@", Date().timeIntervalSince(summariesStart), doc.tagging.finished ?? doc.tagging.failure ?? ""))
-        check("Build Summaries shows a bar for the run and for each character", sawCount > 1 && sawCharacterMid && sawOverall.count > 2,
+        // oMLX answers in one piece, so a character's own bar can't move partway.
+        check("Build Summaries shows a bar for the run and for each character", sawCount > 1 && (sawCharacterMid || path.hasPrefix("omlx:")) && sawOverall.count > 2,
               "characters \(sawCount), overall steps \(sawOverall.count)")
         let speakingNow = doc.project.characters.filter { (doc.index.stats[$0.id]?.lines ?? 0) > 0 }
         let briefed = speakingNow.filter { $0.voiceNotes.contains(VoiceBrief.heading) }

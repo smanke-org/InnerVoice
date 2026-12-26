@@ -8,7 +8,7 @@ namespace InnerVoice.App.AI;
 /// The narrator's Claude setup: the API key (Windows Credential Manager), their yes to the
 /// cloud warning, and the models the key can use. The Mac's ClaudeAccount. Test runs (and a
 /// developer's run on the Mac) keep the key in memory only.
-public sealed class ClaudeAccount
+public sealed class ClaudeAccount : ICloudTextAccount
 {
     public static ClaudeAccount Shared { get; } = new();
     public event Action? Changed;
@@ -19,6 +19,14 @@ public sealed class ClaudeAccount
 
     ClaudeAccount() { }
 
+    public CloudTextService Service => CloudTextService.Claude;
+    public bool HasOtherKey => false;
+    public string Warning => Claude.Warning;
+    public string KeysPage => Claude.KeysPage;
+    public string PrivacyHelp => Claude.PrivacyHelp;
+    public string KeyHint => "sk-ant-…";
+    public ITextModel TextModel(string modelID, bool bookAllowed, string book) => Model(modelID, bookAllowed, book);
+
     /// Test runs only: the HTTP client underneath, so checks can answer with a fake Anthropic.
     /// Ignored outside test runs.
     public static HttpClient? TestHttp { get; set; }
@@ -27,6 +35,10 @@ public sealed class ClaudeAccount
     /// Saved models, or the built-in list until the key has listed them.
     public IReadOnlyList<ClaudeModelInfo> Models =>
         AppSettings.Current.ClaudeModels is { Count: > 0 } saved ? saved : Claude.BuiltIn;
+
+    /// The default model, or the newest of its family once Anthropic no longer lists it.
+    public string PreferredModelID => Models.Any(m => m.Id == Claude.DefaultModelID) ? Claude.DefaultModelID
+        : InnerVoice.Core.ServiceCatalog.Suggestion(Claude.DefaultModelID, Models.Select(m => m.Id).ToList()) ?? Claude.DefaultModelID;
 
     public string NameOf(string id) => Models.FirstOrDefault(m => m.Id == id)?.Name
         ?? Claude.BuiltIn.FirstOrDefault(m => m.Id == id)?.Name ?? id;
@@ -73,7 +85,8 @@ public sealed class ClaudeAccount
         if (ModelManager.Shared.Selection.StartsWith(Claude.SelectionPrefix)) ModelManager.Shared.Selection = "";
     }
 
-    /// Asks Anthropic which models the key can use (no book text is sent).
+    /// Asks Anthropic which models the key can use (no book text is sent). `ServiceCatalogs`
+    /// runs it once a day and on Refresh.
     public async Task RefreshModels(CancellationToken ct = default)
     {
         if (ApiKey is not { Length: > 0 } k) throw new ClaudeException(ClaudeException.NotSetUp);

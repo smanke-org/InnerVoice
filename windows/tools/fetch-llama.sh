@@ -1,12 +1,12 @@
 #!/bin/bash
-# Downloads llama.cpp b11205 for Windows (the same build as the Mac app) into windows/native/
+# Downloads llama.cpp b13723 for Windows (the same build as the Mac app) into windows/native/
 # and checks each zip's SHA-256. Not committed; run once after cloning, and in CI.
 #   x64:   Vulkan build (NVIDIA, AMD, Intel GPUs) with every CPU backend
 #   arm64: CPU build
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-TAG="b11205"
+TAG="b13723"
 fetch() {
   local name="$1" sha="$2" rid="$3"
   local dest="native/$rid"
@@ -33,5 +33,5 @@ fetch() {
   ls "$dest"
 }
 
-fetch win-vulkan-x64 f3d08e7e342e2cb96ccddd1a208320c188d0a394844553a40a32c5e9903af563 win-x64
-fetch win-cpu-arm64 39adbe8846a1228f0b16e93ba726e8c05c5af46d990441b272f7eed64f8ff455 win-arm64
+fetch win-vulkan-x64 739307e99597efa807d3690d4a3ead65d5a2239006b55f6073b507b4a58776a0 win-x64
+fetch win-cpu-arm64 40e3019c211d8b07ffbd52aca1476ef9c6e9da045c292cbae55193c8a1ba52f8 win-arm64

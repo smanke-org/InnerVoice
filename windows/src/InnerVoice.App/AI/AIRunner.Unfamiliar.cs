@@ -27,7 +27,7 @@ public sealed partial class AIRunner
                 Finished = "No new words to look up.";
                 return;
             }
-            var model = await ModelManager.Shared.Model(bookAllowed: document.Project.Settings.CloudTextAllowed is not null, book: document.Project.UsageKey());
+            var model = await ModelManager.Shared.Model(bookAllowed: document.Project.Settings.AllowsText(ModelManager.Shared.Selection), book: document.Project.UsageKey());
             double total = chunks.Count;
             for (int n = 0; n < chunks.Count; n++)
             {

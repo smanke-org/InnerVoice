@@ -2,9 +2,9 @@ import Foundation
 import InnerVoiceKit
 import Observation
 
-/// Keeps each cloud voice service's models and voices current from its own API: at launch
+/// Keeps each cloud service's models and voices current from its own API: at launch
 /// when a day has passed, once a day while the app runs, and on Refresh in Settings ›
-/// Voices. Only services that are set up are asked, and only for lists (no book text is
+/// Voices (Claude: Settings › AI). Only services that are set up are asked, and only for lists (no book text is
 /// sent). A refresh never changes the model the narrator chose; if that model disappears,
 /// Settings says so and suggests the closest one.
 ///
@@ -33,6 +33,9 @@ final class ServiceCatalogs {
         case .elevenlabs: ElevenLabs.shared.isSetUp
         case .speechify: SpeechifyVoices.shared.isSetUp
         case .gemini: GeminiVoices.shared.isSetUp
+        case .claude: ClaudeAccount.shared.isSetUp
+        case .openai: KeyedTextAccount.openAI.isSetUp
+        case .geminiText: KeyedTextAccount.gemini.isSetUp
         }
     }
 
@@ -41,6 +44,7 @@ final class ServiceCatalogs {
         switch s {
         case .elevenlabs: ElevenLabs.modelID
         case .gemini: GeminiVoices.shared.modelID
+        case .claude, .openai, .geminiText: CloudTextService.parse(ModelManager.shared.selection).flatMap { $0.service.catalog == s ? $0.modelID : nil }
         case .speechify: nil // one model (simba), not listed by Speechify's API
         }
     }
@@ -49,7 +53,11 @@ final class ServiceCatalogs {
     func retiredWarning(_ s: CatalogService) -> String? {
         guard isSetUp(s), let chosen = chosenModel(s), state(s).isRetired(chosen) else { return nil }
         let name: (String) -> String = { id in
-            s == .elevenlabs ? (ElevenLabs.shared.models.first { $0.id == id }?.name ?? id) : GeminiTTS.Model.title(for: id)
+            switch s {
+            case .elevenlabs: ElevenLabs.shared.models.first { $0.id == id }?.name ?? id
+            case .claude, .openai, .geminiText: CloudText.name(of: id)
+            default: GeminiTTS.Model.title(for: id)
+            }
         }
         var text = "\(name(chosen)) is no longer offered by \(s.title), so it may stop working. Choose another model"
         if let next = ServiceCatalog.suggestion(for: chosen, in: state(s).models) { text += "; \(name(next)) is closest" }
@@ -112,6 +120,15 @@ final class ServiceCatalogs {
         case .gemini:
             // Google has no voice list to read; its 30 voices are built in.
             return (try await GeminiVoices.shared.fetchModels(), nil)
+        case .claude:
+            try await ClaudeAccount.shared.refreshModels()
+            return (ClaudeAccount.shared.models.map(\.id), nil)
+        case .openai:
+            try await KeyedTextAccount.openAI.refreshModels()
+            return (KeyedTextAccount.openAI.models.map(\.id), nil)
+        case .geminiText:
+            try await KeyedTextAccount.gemini.refreshModels()
+            return (KeyedTextAccount.gemini.models.map(\.id), nil)
         }
     }
 

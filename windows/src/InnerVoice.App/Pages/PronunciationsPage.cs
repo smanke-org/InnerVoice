@@ -88,7 +88,7 @@ public sealed partial class PronunciationsPage : Page
         showDismissed.IsCheckedChanged += (_, _) => Refresh(false);
         ToolTip.SetTip(showDismissed, "Show terms you said need no entry");
         suggest = Ui.Button("Suggest Spellings (Cloud)", SuggestSpellings,
-            tip: "Cloud: Claude suggests a Say It As for each term without one. Sends each term and the sentence it first appears in to Anthropic. You confirm each spelling.");
+            tip: "Cloud: your cloud model (Claude, ChatGPT or Gemini) suggests a Say It As for each term without one. Sends each term and the sentence it first appears in to that service. You confirm each spelling.");
         toolbar = Ui.Row(Look.Sm, search, showDismissed,
             Ui.Button("Find Terms", FindTerms, tip: "Look through the manuscript for unusual names and words again"),
             Ui.Button("Add Term", Add, tip: "Add a term to the guide"),
@@ -154,7 +154,7 @@ public sealed partial class PronunciationsPage : Page
     {
         get
         {
-            suggest.IsVisible = ClaudeAccount.Shared.IsSetUp;
+            suggest.IsVisible = CloudText.AnySetUp;
             suggest.IsEnabled = Window?.Runner.IsRunning != true;
             return toolbar;
         }

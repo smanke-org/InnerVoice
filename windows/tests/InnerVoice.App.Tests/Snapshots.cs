@@ -1,3 +1,5 @@
+using Avalonia.Controls;
+using Avalonia.VisualTree;
 using System.Runtime.CompilerServices;
 using Avalonia;
 using Avalonia.Headless;
@@ -113,6 +115,9 @@ public class Snapshots
         var settings = InnerVoice.App.Windows.SettingsWindow.Show(null, "AI");
         Pump();
         settings.CaptureRenderedFrame()?.Save(Path.Combine(dir, "Settings-AI.png"), (int?)null);
+        settings.GetVisualDescendants().OfType<ScrollViewer>().First(v => v.IsEffectivelyVisible && v.Extent.Height > v.Viewport.Height).ScrollToEnd();
+        Pump();
+        settings.CaptureRenderedFrame()?.Save(Path.Combine(dir, "Settings-AI-Cloud.png"), (int?)null);
         settings.Close();
         var voices = InnerVoice.App.Windows.SettingsWindow.Show(null, "Voices");
         voices.Height = 1800;

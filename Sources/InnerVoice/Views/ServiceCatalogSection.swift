@@ -8,7 +8,7 @@ struct ServiceCatalogSection: View {
     private var catalogs: ServiceCatalogs { .shared }
 
     var body: some View {
-        let services = CatalogService.allCases.filter { catalogs.isSetUp($0) }
+        let services = CatalogService.voiceServices.filter { catalogs.isSetUp($0) }
         if !services.isEmpty {
             Section {
                 ForEach(services) { ServiceCatalogRow(service: $0) }
@@ -26,6 +26,8 @@ struct ServiceCatalogSection: View {
 struct ServiceCatalogRow: View {
     let service: CatalogService
     private var catalogs: ServiceCatalogs { .shared }
+
+    private var isText: Bool { !CatalogService.voiceServices.contains(service) }
 
     var body: some View {
         let st = catalogs.state(service)
@@ -46,10 +48,10 @@ struct ServiceCatalogRow: View {
                 }
                 .controlSize(.small)
                 .disabled(catalogs.refreshing.contains(service))
-                .help("Read \(service.title)’s models and voices again now")
+                .help(isText ? "Read \(service.title)’s models again now. InnerVoice also does this once a day; no book text is sent." : "Read \(service.title)’s models and voices again now")
             }
         } label: {
-            Text(service.title)
+            Text(isText ? "Models" : service.title)
             Text(detail(st))
             if let warning = catalogs.retiredWarning(service) {
                 Label(warning, systemImage: "exclamationmark.triangle.fill")

@@ -1362,7 +1362,7 @@ private extension Line {
     let msgs = [ChatMessage(.system, "Be brief."), ChatMessage(.user, "Who speaks?")]
     #expect(ChatTemplate.mistral.render(msgs, prefill: "") == "[SYSTEM_PROMPT]Be brief.[/SYSTEM_PROMPT][INST]Who speaks?[/INST]")
     #expect(ChatTemplate.harmony.render(msgs, prefill: "").hasSuffix("<|start|>user<|message|>Who speaks?<|end|><|start|>assistant<|channel|>final<|message|>"))
-    #expect(!ModelCatalog.all.contains { $0.id.hasPrefix("qwen") })
+    #expect(ModelCatalog.all.filter { $0.id.hasPrefix("qwen") }.map(\.id) == ["qwen4-35b-a3b"]) // added back 2026-12-26 at the user's request
 }
 
 @Test func savedCastRoundTripsAndApplies() throws {

@@ -1,7 +1,7 @@
 # InnerVoice for Windows
 
 InnerVoice for Mac, on Windows: open a manuscript, see who speaks every line, fix it, build
-character summaries with a local AI model (or Claude, in the cloud, once the narrator sets it
+character summaries with a local AI model (or Claude, ChatGPT or Gemini, in the cloud, once the narrator sets it
 up and allows the book), keep an index and narrator scripts, and read from the teleprompter in
 the booth (record in your own audio app). Books made with AI voices give every character a
 voice and a tone, play table reads and export audio or an EPUB with audio, with Windows' own
@@ -65,7 +65,7 @@ New in 1.2.7, as on the Mac:
   Kit writes (`Fixtures/`).
 - `tests/InnerVoice.App.Tests` — headless app tests and light/dark snapshots of every page.
 - `packaging/` — the Microsoft Store manifest, tiles, and `pack.ps1`.
-- `tools/fetch-llama.sh` — downloads llama.cpp b11205 for Windows (x64 Vulkan, ARM64 CPU) with
+- `tools/fetch-llama.sh` — downloads llama.cpp b13723 for Windows (x64 Vulkan, ARM64 CPU) with
   SHA-256 checks into `native/` (not committed).
 - `tools/check-agent-cli.ps1` — the agent-CLI check (the Mac's `check-agent-cli.sh`), on Windows.
 

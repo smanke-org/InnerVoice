@@ -44,7 +44,7 @@ struct AIReviewSheet: View {
         let allShownUnchecked = !shownIDs.isEmpty && shownIDs.isSubset(of: undone)
         VStack(alignment: .leading, spacing: Space.md) {
             HStack(spacing: Space.sm) {
-                Text("Review Claude’s Changes").font(.title2.weight(.semibold))
+                Text("Review AI Changes").font(.title2.weight(.semibold))
                 CloudBadge(service: "Anthropic")
                 Spacer()
                 Picker("Show", selection: $filter) {
@@ -123,7 +123,7 @@ struct AIReviewSheet: View {
             let ids = undone
             let before = review.before
             let added = review.addedCharacters
-            document.change("Undo Claude’s Changes", undoManager: undoManager) { p in
+            document.change("Undo AI Changes", undoManager: undoManager) { p in
                 AIReview.undo(ids, before: before, addedCharacters: added, in: &p)
             }
         }

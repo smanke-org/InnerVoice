@@ -32,6 +32,7 @@ nonisolated final class LlamaEngine: @unchecked Sendable {
     private(set) var modelPath: String?
     private(set) var template: ChatTemplate = .plain
     private(set) var closeThinking = false
+    private(set) var emptyThinking = ""
     private(set) var description = ""
 
     private var model: OpaquePointer?
@@ -96,6 +97,7 @@ nonisolated final class LlamaEngine: @unchecked Sendable {
         let tmpl = llama_model_chat_template(m, nil).map { String(cString: $0) }
         template = ChatTemplate.detect(template: tmpl)
         closeThinking = ChatTemplate.hasThinking(template: tmpl)
+        emptyThinking = ChatTemplate.emptyThinking(template: tmpl)
         var buf = [CChar](repeating: 0, count: 256)
         llama_model_desc(m, &buf, buf.count)
         description = String(cString: buf)

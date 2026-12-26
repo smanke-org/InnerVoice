@@ -35,6 +35,13 @@ public enum ChatTemplate: String, Sendable, Equatable {
         template?.contains("<think>") == true
     }
 
+    /// The empty reasoning block the template itself writes when thinking is off: Qwen4's has
+    /// no line breaks, Qwen 3's does.
+    public static func emptyThinking(template: String?) -> String {
+        guard let t = template, t.contains("<think>") else { return "" }
+        return t.contains("<think>\\n") || t.contains("<think>\n") ? "<think>\n\n</think>\n\n" : "<think></think>"
+    }
+
     /// Text sequences that end a turn, for trimming output when the vocab's end-of-generation
     /// token is printed as text.
     public var stopStrings: [String] {
@@ -52,7 +59,7 @@ public enum ChatTemplate: String, Sendable, Equatable {
 
     /// The prompt text without a BOS token; tokenize it with special tokens on so the
     /// tokenizer adds BOS where the model expects one.
-    public func render(_ messages: [ChatMessage], prefill: String, closeThinking: Bool = false) -> String {
+    public func render(_ messages: [ChatMessage], prefill: String, closeThinking: Bool = false, emptyThinking: String = "<think>\n\n</think>\n\n") -> String {
         var out = ""
         switch self {
         case .gemma4:
@@ -77,7 +84,7 @@ public enum ChatTemplate: String, Sendable, Equatable {
         case .chatml:
             for m in messages { out += "<|im_start|>\(m.role.rawValue)\n\(m.content)<|im_end|>\n" }
             out += "<|im_start|>assistant\n"
-            if closeThinking { out += "<think>\n\n</think>\n\n" }
+            if closeThinking { out += emptyThinking }
         case .llama3:
             // <|begin_of_text|> is the BOS token, added by the tokenizer.
             for m in messages {

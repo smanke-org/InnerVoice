@@ -22,7 +22,7 @@ public class ModelCatalogTests
         // The older formats still win where a template has their markers.
         Assert.Equal(ChatTemplate.Phi, ChatTemplates.Detect("<|user|>{{ m }}<|end|><|assistant|>"));
         Assert.Equal(ChatTemplate.Llama3, ChatTemplates.Detect("<|start_header_id|>user<|end_header_id|>"));
-        Assert.DoesNotContain(ModelCatalog.All, m => m.Id.StartsWith("qwen"));
+        Assert.DoesNotContain(ModelCatalog.All, m => m.Id.StartsWith("qwen3"));
     }
 
     /// Same files, sizes and SHA-256 as the Mac's ModelCatalog.swift.
@@ -39,6 +39,7 @@ public class ModelCatalogTests
             ("mistral-small-3.2", 14_548_880_928, "bcf82c1d4963f91d744d202efeee0724c0987625cd97a737ea2af68b49f141cf"),
             ("gemma-4-26b-a4b", 17_010_980_576, "ef728c8e0c337fd1067b947af006e38a9ef2419e56feced4fd29b4bf0636e30c"),
             ("gemma-4-31b", 18_822_970_304, "9e92cb6236044c6a9870af406029c74a76e0571c157a6f95df724dcc8c7a1575"),
+            ("qwen4-35b-a3b", 36_078_191_840, "f471cd0986419792f35f7f8459f710490375c91eec7960a3a72bbde8fd50b88b"),
         ];
         Assert.Equal(mac.Select(m => m.id), ModelCatalog.All.Select(m => m.Id));
         foreach (var (id, bytes, sha) in mac)

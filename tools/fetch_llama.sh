@@ -4,8 +4,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-TAG="b11205"
-SHA256="bbf935b50774634bd3ecbd601f98ddfc49342bbaf67010c23dd346d67e8a82eb"
+TAG="b13723"
+SHA256="fac8e4fc8c2f48cb57db1865ed2d25c475c676ed44d6d20cf1caf35f52fcc62f"
 ZIP="llama-$TAG-xcframework.zip"
 URL="https://github.com/ggml-org/llama.cpp/releases/download/$TAG/$ZIP"
 

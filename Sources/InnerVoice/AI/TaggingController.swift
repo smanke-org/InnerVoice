@@ -70,13 +70,12 @@ final class TaggingController {
         task?.cancel()
     }
 
-    /// With Claude chosen: a book that hasn't said yes asks once (the narrator just clicked,
+    /// With a cloud model chosen: a book that hasn't said yes asks once (the narrator just clicked,
     /// so a question is expected), and every whole-book run shows its estimated cost first
-    /// (`ClaudeAsk`). Any other model: always true.
-    private static func claudeAllowed(_ document: InnerVoiceDocument, undoManager: UndoManager?, action: String, estimate: () -> CostEstimate) -> Bool {
-        let selection = ModelManager.shared.selection
-        guard selection.hasPrefix("claude:") else { return true }
-        return ClaudeAsk.confirm(document, undoManager: undoManager, action: action, modelID: String(selection.dropFirst(7)), estimate: estimate())
+    /// (`ClaudeAsk`). A model on this Mac: always true.
+    private static func cloudAllowed(_ document: InnerVoiceDocument, undoManager: UndoManager?, action: String, estimate: () -> CostEstimate) -> Bool {
+        guard let cloud = CloudTextService.parse(ModelManager.shared.selection) else { return true }
+        return ClaudeAsk.confirm(document, undoManager: undoManager, action: action, service: cloud.service, modelID: cloud.modelID, estimate: estimate())
     }
 
     // MARK: Tag Speakers
@@ -84,7 +83,7 @@ final class TaggingController {
     /// Tags every line the narrator and the rules haven't settled. With `chapters`, only those.
     func tagSpeakers(undoManager: UndoManager?, chapters: [Int]? = nil) {
         guard let document, !isRunning, !document.claude.isRunning else { return }
-        guard Self.claudeAllowed(document, undoManager: undoManager, action: "Tag Speakers",
+        guard Self.cloudAllowed(document, undoManager: undoManager, action: "Tag Speakers",
                                  estimate: { CostEstimator.tagSpeakers(project: document.project, chapters: chapters) }) else { return }
         failure = nil
         finished = nil
@@ -100,7 +99,7 @@ final class TaggingController {
                 self.registerUndo(changed: changed, document: document, undoManager: undoManager, charactersBefore: charactersBefore)
             }
             do {
-                let model = try await ModelManager.shared.model(bookAllowed: document.project.settings.cloudTextAllowed != nil, book: document.project.usageKey)
+                let model = try await ModelManager.shared.model(bookAllowed: document.project.settings.allowsText(selection: ModelManager.shared.selection), book: document.project.usageKey)
                 self.model = model
                 // Chapters by ID, not position: the narrator keeps working during a run, and
                 // Delete Text or a revised manuscript can remove or merge chapters, so a saved
@@ -198,7 +197,7 @@ final class TaggingController {
                 // "she said" after a new character's lines picks their color family.
                 document.recolorAutomatic()
                 VoiceCastingRun.castIfNeeded(document: document, recastUnsure: true)
-                if model is ClaudeTextModel, document.project.settings.reviewsCloudAI {
+                if model is any CloudTextModel, document.project.settings.reviewsCloudAI {
                     let items = AIReview.items(before: changed, project: document.project)
                     if !items.isEmpty {
                         self.review = PendingReview(items: items, before: changed, addedCharacters: Set(newCharacters), model: model.displayName)
@@ -313,7 +312,7 @@ final class TaggingController {
 
     func buildSummaries(undoManager: UndoManager?, only: [UUID]? = nil) {
         guard let document, !isRunning, !document.claude.isRunning else { return }
-        guard Self.claudeAllowed(document, undoManager: undoManager, action: "Build Summaries",
+        guard Self.cloudAllowed(document, undoManager: undoManager, action: "Build Summaries",
                                  estimate: { CostEstimator.buildSummaries(project: document.project, characters: only?.count ?? document.project.characters.count) }) else { return }
         failure = nil
         finished = nil
@@ -336,7 +335,7 @@ final class TaggingController {
                 }
             }
             do {
-                let model = try await ModelManager.shared.model(bookAllowed: document.project.settings.cloudTextAllowed != nil, book: document.project.usageKey)
+                let model = try await ModelManager.shared.model(bookAllowed: document.project.settings.allowsText(selection: ModelManager.shared.selection), book: document.project.usageKey)
                 self.model = model
                 // Most-heard characters first; tiny walk-ons are skipped unless asked for.
                 let index = document.index
@@ -473,7 +472,7 @@ final class TaggingController {
             return
         }
         let chunks = UnfamiliarPrompt.chunks(project: document.project, index: document.index)
-        guard Self.claudeAllowed(document, undoManager: undoManager, action: "Find Unfamiliar Words",
+        guard Self.cloudAllowed(document, undoManager: undoManager, action: "Find Unfamiliar Words",
                                  estimate: { CostEstimator.requests(chunks.map(\.messages), outputEach: 1200) }) else {
             document.applyQuietly { $0.pronunciations = before }
             return
@@ -498,7 +497,7 @@ final class TaggingController {
                     self.finished = "No new words to look up."
                     return
                 }
-                let model = try await ModelManager.shared.model(bookAllowed: document.project.settings.cloudTextAllowed != nil, book: document.project.usageKey)
+                let model = try await ModelManager.shared.model(bookAllowed: document.project.settings.allowsText(selection: ModelManager.shared.selection), book: document.project.usageKey)
                 self.model = model
                 let total = Double(chunks.count)
                 for (n, chunk) in chunks.enumerated() {

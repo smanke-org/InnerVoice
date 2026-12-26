@@ -52,7 +52,7 @@
     <AvaloniaResource Include="Assets\**" />
   </ItemGroup>
 
-  <!-- llama.cpp b11205 for Windows (tools/fetch-llama.sh), copied next to the app. -->
+  <!-- llama.cpp b13723 for Windows (tools/fetch-llama.sh), copied next to the app. -->
   <ItemGroup Condition="'$(RuntimeIdentifier)' != '' And Exists('..\..\native\$(RuntimeIdentifier)')">
     <None Include="..\..\native\$(RuntimeIdentifier)\*.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Link="%(Filename)%(Extension)" Visible="false" />
   </ItemGroup>

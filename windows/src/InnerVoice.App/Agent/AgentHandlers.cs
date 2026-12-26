@@ -267,7 +267,7 @@ public static partial class AgentHandlers
     static string JobWords(ProjectWindow w) => w.ExistingRunner?.Current?.Job switch
     {
         AIRunner.Job.Summaries => "building summaries",
-        AIRunner.Job.Claude => "running Claude",
+        AIRunner.Job.Claude => "running a cloud AI feature",
         AIRunner.Job.Unfamiliar => "looking up unfamiliar words",
         _ => "tagging speakers",
     };

@@ -45,7 +45,9 @@ public static class Claude
     public static readonly IReadOnlyList<ClaudeModelInfo> BuiltIn =
     [
         new("claude-fable-5-2", "Claude Fable 5.2"),
+        new("claude-opus-5-6", "Claude Opus 5.6"),
         new("claude-opus-5-5", "Claude Opus 5.5"),
+        new("claude-sonnet-5-6", "Claude Sonnet 5.6"),
         new("claude-sonnet-5-5", "Claude Sonnet 5.5"),
         new("claude-haiku-5-5", "Claude Haiku 5.5"),
     ];
@@ -68,7 +70,7 @@ public static class Claude
         if (string.IsNullOrWhiteSpace(apiKey)) throw new ClaudeException(ClaudeException.NotSetUp);
         try
         {
-            var page = await Client(apiKey, http).Models.List(new ModelListParams { Limit = 100 }, ct);
+            var page = await Client(apiKey, http).Models.List(new ModelListParams { Limit = 1000 }, ct);
             return page.Items.Where(m => m.ID.StartsWith("claude-", StringComparison.Ordinal))
                 .Select(m => new ClaudeModelInfo(m.ID, string.IsNullOrEmpty(m.DisplayName) ? m.ID : m.DisplayName)).ToList();
         }

@@ -111,7 +111,7 @@ enum HelpTopic: String, CaseIterable, Identifiable, Hashable {
                 ("Review Tagging", "Lines, tones and voices that need you (⌘6)"),
                 ("Voices", "A voice for each character and the narrator (⌘7)"),
             ]),
-            .tip("Your manuscript stays on this Mac. The only downloads are the AI models themselves. The exceptions are ElevenLabs, Gemini TTS and Speechify voices and Claude (VoiceStudio voices stay on this Mac too), which you have to set up and allow for each book: see Voices & Listening and Choosing a Model."),
+            .tip("Your manuscript stays on this Mac. The only downloads are the AI models themselves. The exceptions are ElevenLabs, Gemini TTS and Speechify voices and the cloud AI models Claude, ChatGPT and Gemini (VoiceStudio voices stay on this Mac too), which you have to set up and allow for each book: see Voices & Listening and Choosing a Model."),
             .tip("Quitting asks first. Turn off \"Ask before quitting\" in Settings › General, or tick \"Don't ask again\" when it asks."),
         ]
 
@@ -349,7 +349,7 @@ enum HelpTopic: String, CaseIterable, Identifiable, Hashable {
             .text("For a production with more than one narrator, add the narrators in Cast and cast each character to one of them."),
             .heading("Narrator Scripts"),
             .text("Export a Narrator Script for each narrator as PDF or Word. It has only their lines, each with its cue line and its chapter and paragraph, and the summaries of the characters they voice. Send it to the narrator; they don't need InnerVoice."),
-            .text("A chapter with a recap (\"Previously…\", in the inspector next to the chapter, or from Book › Claude › Write Chapter Recaps) has it under the chapter's title."),
+            .text("A chapter with a recap (\"Previously…\", in the inspector next to the chapter, or from Book › Cloud AI › Write Chapter Recaps) has it under the chapter's title."),
             .heading("The whole manuscript"),
             .text("You can also export the tagged manuscript as a PDF with colors, initials and a key to the characters, for printing or reading on an iPad, the cast list as PDF or CSV, and Character Profiles (physical descriptions and summaries) as PDF, Word or Markdown."),
         ]
@@ -374,7 +374,7 @@ enum HelpTopic: String, CaseIterable, Identifiable, Hashable {
                 ("Match Case", "Only fix it when the capitals match, so Will the name doesn't change will"),
                 ("Note", "Anything else: where it comes from, what the author said"),
                 ("Confirmed", "Mark it once the author has confirmed it"),
-                ("Suggest Spellings", "Cloud: Claude suggests a Say It As for each term without one. Only the terms and the sentence each first appears in are sent; you check each spelling you want to use"),
+                ("Suggest Spellings", "Cloud: your cloud model (Claude, ChatGPT or Gemini) suggests a Say It As for each term without one. Only the terms and the sentence each first appears in are sent; you check each spelling you want to use"),
             ]),
         ]
 
@@ -402,7 +402,7 @@ enum HelpTopic: String, CaseIterable, Identifiable, Hashable {
         ]
 
         case .choosingModel: [
-            .text("The model is the AI that reads your book. Most run on your Mac and are downloaded once; Claude runs in the cloud. Settings › AI lists the models, with the one that fits your Mac best first and a note on each about why it fits or not."),
+            .text("The model is the AI that reads your book. Most run on your Mac and are downloaded once; Claude, ChatGPT and Gemini run in the cloud. Settings › AI lists the models, with the one that fits your Mac best first and a note on each about why it fits or not."),
             .heading("How much memory"),
             .text("Recommendations come from your Mac's memory. With 8 GB, a small model; with 16 GB, a medium one; with 24 to 36 GB, a large one; with 48 GB or more, the most accurate. A model too big for your memory makes everything slow."),
             .keys([
@@ -412,28 +412,30 @@ enum HelpTopic: String, CaseIterable, Identifiable, Hashable {
             ]),
             .heading("No download"),
             .text("On a Mac with Apple Intelligence, Apple's on-device model is offered too. It needs no download and is quicker, but it is less accurate at deciding who speaks."),
-            .heading("Claude (cloud)"),
-            .text("Claude is Anthropic's AI, offered next to the downloaded models and marked Cloud. It is the most accurate choice and needs no download, but it runs on Anthropic's computers: each passage of the book is sent to Anthropic while Tag Speakers or Build Summaries runs, and Anthropic charges for what you use."),
+            .heading("Claude, ChatGPT and Gemini (cloud)"),
+            .text("Claude is Anthropic's AI, offered next to the downloaded models and marked Cloud. It is the most accurate choice and needs no download, but it runs on Anthropic's computers: each passage of the book is sent to Anthropic while Tag Speakers or Build Summaries runs, and Anthropic charges for what you use. ChatGPT (OpenAI) and Gemini (Google) work the same way, each with its own API key, its own yes and its own permission in every book. An API key is billed apart from a ChatGPT, Claude or Gemini subscription."),
             .keys([
-                ("Set Up…", "Read the cloud warning, paste an API key from the Claude Console and agree; the key is kept in your keychain"),
-                ("Model menu", "Pick Claude Fable, Opus, Sonnet or Haiku; new models appear on their own"),
-                ("Use Claude", "Tag and summarize with Claude from now on"),
-                ("Disconnect", "Forget the key; nothing more is sent"),
+                ("Set Up…", "Read the cloud warning, paste an API key from the company (a link takes you there) and agree; the key is kept in your keychain"),
+                ("Model menu", "Pick one of the models your key can use; new models appear within a day, or click Refresh. No InnerVoice update is needed"),
+                ("Use Claude, Use ChatGPT, Use Gemini", "Tag and summarize with it from now on"),
+                ("Disconnect", "Nothing more is sent, and the key is forgotten (a Gemini key stays while your Gemini voices use it)"),
             ]),
-            .text("Each book asks once before anything is sent: \"Send this book to Claude?\" Until you say yes, nothing from that book leaves your Mac. To take the yes back, choose Book › Stop Sending This Book to Claude. Anthropic doesn't train on API data unless your organization has opted in; the setup window links to how to check."),
-            .text("While Claude is the chosen model, or this book uses ElevenLabs, Gemini TTS or Speechify voices, a Cloud Usage button (a bar chart) appears in the toolbar. It shows, for each cloud model, the tokens sent and received (characters for ElevenLabs, characters and seconds of audio for Gemini TTS), the number of requests and the cost at the list price, with charts by day. Switch between This Book and All Books. ElevenLabs also shows your plan's credits used and left; for Claude, your account's remaining credit is in the Claude Console. Only these numbers are kept, on this Mac, never any text from your books."),
-            .text("After Tag Speakers runs with Claude, Review Claude’s Changes lists every line it gave a new speaker or tone. Everything starts checked; uncheck what you don’t want and click Undo Unchecked, and those lines go back to how they were, in one Undo step. Keep All keeps everything. Lines you assigned yourself are never changed. To keep Claude’s changes straight away instead, turn off Review Claude’s changes in Book › Project Settings…"),
+            .text("Each book asks once for each company before anything is sent, for example \"Send this book to Claude?\" Until you say yes, nothing from that book leaves your Mac. To take the yes back, choose Book › Stop Sending This Book to Claude. Anthropic and OpenAI don't train on API data unless your organization has opted in. Google doesn't with a paid key, but with a free Gemini key it may, and people may read the text. The setup window links to each company's rules."),
+            .text("While a cloud model is chosen, or this book uses ElevenLabs, Gemini TTS or Speechify voices, a Cloud Usage button (a bar chart) appears in the toolbar. It shows, for each cloud model, the tokens sent and received (characters for ElevenLabs, characters and seconds of audio for Gemini TTS), the number of requests and the cost at the list price, with charts by day. Switch between This Book and All Books. ElevenLabs also shows your plan's credits used and left; what's left with the other companies is on their billing pages. Only these numbers are kept, on this Mac, never any text from your books."),
+            .text("After Tag Speakers runs with a cloud model, Review AI Changes lists every line it gave a new speaker or tone. Everything starts checked; uncheck what you don’t want and click Undo Unchecked, and those lines go back to how they were, in one Undo step. Keep All keeps everything. Lines you assigned yourself are never changed. To keep the changes straight away instead, turn off the review under Cloud AI in Book › Project Settings…"),
+            .heading("oMLX"),
+            .text("oMLX is a free app that runs MLX models on your Mac. If you already use it, InnerVoice can use its models instead of the built-in engine: start oMLX, then click Connect… in Settings › AI and pick a model. Nothing leaves your Mac, and InnerVoice only connects to oMLX on this Mac. If oMLX asks for a key, it's the one in oMLX's own settings."),
             .heading("What it costs"),
-            .text("Before Tag Speakers, Build Summaries or any of Claude's own features sends a book, InnerVoice shows the estimated cost for the model you picked, worked out on your Mac from the book's length (nothing is sent to count it). It's an estimate: your bill may differ. A model InnerVoice doesn't know the price of shows tokens only. Tick \"Don’t show the estimate again\" to skip it next time."),
-            .heading("Claude's own features"),
-            .text("Book › Claude (Cloud) has four features that only Claude does. Each one sends text to Anthropic, so each asks first, and each is one Undo step."),
+            .text("Before Tag Speakers, Build Summaries or any of the Cloud AI features sends a book, InnerVoice shows the estimated cost for the model you picked, worked out on your Mac from the book's length (nothing is sent to count it). It's an estimate: your bill may differ. A model InnerVoice doesn't know the price of shows tokens only. Tick \"Don’t show the estimate again\" to skip it next time."),
+            .heading("Cloud AI features"),
+            .text("Book › Cloud AI has four features that need Claude, ChatGPT or Gemini. Each one sends text to that company, so each asks first, and each is one Undo step."),
             .keys([
                 ("Clean Up Text…", "Finds what importing left behind: scanning mistakes, words broken by a hyphen, page numbers and headers, footnote markers, spaced-out letters. Only the project changes; your manuscript file never does, and lines you assigned keep their speakers"),
                 ("Write Chapter Recaps…", "A short \"Previously…\" for each chapter, in the inspector next to the chapter. Edit it, and it's yours. Narrator Scripts include it, and Export Audio can say it after the chapter title"),
                 ("Suggest Delivery Hints…", "How each line is performed beyond its tone (\"barely audible\", \"through gritted teeth\"). Hints go to ElevenLabs (as audio tags) and Gemini TTS (as directions) only; edit them in the inspector. Produce with AI Voices only"),
                 ("Suggest Spellings…", "A Say It As for each pronunciation without one; only the terms and the sentence each first appears in are sent. You confirm each one"),
             ]),
-            .text("With Review Claude's changes on (Book › Project Settings…), fixes, recaps and hints wait in a list to keep or leave out; nothing changes until you apply them. Suggested spellings always wait for you."),
+            .text("With the Cloud AI review on (Book › Project Settings…), fixes, recaps and hints wait in a list to keep or leave out; nothing changes until you apply them. Suggested spellings always wait for you."),
             .tip("With a downloaded model or Apple's, your manuscript never leaves this Mac. Only the model is downloaded."),
         ]
 

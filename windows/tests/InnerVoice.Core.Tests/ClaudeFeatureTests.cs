@@ -40,6 +40,25 @@ public class ClaudeFeatureTests
     }
 
     [Fact]
+    public void NewerClaudeModelsUseTheirFamilysPriceAndSaySo()
+    {
+        var e = new CostEstimate(1_000_000, 100_000);
+        Assert.Equal(6.0, e.Dollars("claude-opus-5-6")!.Value, 6);
+        Assert.Null(ClaudePricing.Assumed("claude-opus-5-6"));
+        Assert.Equal(1, ClaudePricing.Price("claude-haiku-4-5-20251001")!.Value.Input);
+        foreach (var id in new[] { "claude-opus-5-7", "claude-opus-6", "claude-opus-6-20270301" })
+        {
+            Assert.Null(ClaudePricing.Price(id));
+            Assert.Equal("claude-opus-5-6", ClaudePricing.Assumed(id)!.Value.ModelID);
+            Assert.Contains("claude-opus-5-6", e.Sentence(id));
+        }
+        Assert.Null(ClaudePricing.Assumed("claude-opus-4-1-20250805")); // older: tokens only
+        Assert.Null(ClaudePricing.Assumed("claude-future-9"));
+        string[] models = ["claude-fable-6", "claude-opus-6", "claude-sonnet-6"];
+        Assert.Equal("claude-sonnet-6", InnerVoice.Core.ServiceCatalog.Suggestion("claude-sonnet-5-5", models));
+    }
+
+    [Fact]
     public void CostEstimateGrowsWithTheBook()
     {
         var small = Make(["“Hello,” said Tom. The rain fell on the town all night long."]);
@@ -267,7 +286,7 @@ public class ClaudeFeatureTests
         Assert.Equal("shiv-AWN", Assert.Single(proposals!).SayItAs);
         Assert.Equal(1, SpellingPrompt.Apply(proposals!, p));
         Assert.True(p.Pronunciations[0].SayItAs == "shiv-AWN" && !p.Pronunciations[0].Confirmed);
-        Assert.Contains("Claude", p.Pronunciations[0].Notes);
+        Assert.Contains("suggested by AI", p.Pronunciations[0].Notes);
         // Filled in meanwhile: kept.
         Assert.Equal(0, SpellingPrompt.Apply([new SpellingProposal(p.Pronunciations[1].Id, "Dunmore", "DUN-mor")], p));
         Assert.Equal("dun-MORE", p.Pronunciations[1].SayItAs);

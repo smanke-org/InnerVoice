@@ -52,7 +52,7 @@ nonisolated final class LlamaTextModel: TextModel, @unchecked Sendable {
         return try await withCheckedThrowingContinuation { continuation in
             engine.queue.async {
                 do {
-                    let prompt = engine.template.render(messages, prefill: "", closeThinking: engine.closeThinking)
+                    let prompt = engine.template.render(messages, prefill: "", closeThinking: engine.closeThinking, emptyThinking: engine.emptyThinking)
                     let text = try engine.generate(prompt: prompt, maxTokens: maxTokens, grammar: grammar, progress: progress) ?? ""
                     var out = text
                     for stop in engine.template.stopStrings { if let r = out.range(of: stop) { out = String(out[..<r.lowerBound]) } }
@@ -94,7 +94,8 @@ nonisolated final class AppleTextModel: TextModel, @unchecked Sendable {
 }
 
 /// Downloads, lists and loads models. The choice is saved as "catalog:<id>",
-/// "file:<path>", "apple" or "claude:<model id>" (cloud).
+/// "file:<path>", "apple", "omlx:<model id>" (the oMLX app on this Mac), or
+/// "claude:", "openai:" or "gemini:" and a model id (cloud).
 @Observable
 final class ModelManager {
     static let shared = ModelManager()
@@ -148,7 +149,8 @@ final class ModelManager {
 
     var selectionName: String {
         if selection == "apple" { return "Apple On-Device Model" }
-        if selection.hasPrefix("claude:") { return ClaudeAccount.shared.name(of: String(selection.dropFirst(7))) }
+        if let cloud = CloudTextService.parse(selection) { return CloudText.account(cloud.service).name(of: cloud.modelID) }
+        if selection.hasPrefix("omlx:") { return String(selection.dropFirst(5)) + " (oMLX)" }
         if selection.hasPrefix("catalog:"), let m = ModelCatalog.model(id: String(selection.dropFirst(8))) { return m.name }
         if selection.hasPrefix("file:") { return URL(fileURLWithPath: String(selection.dropFirst(5))).deletingPathExtension().lastPathComponent }
         return "No model"
@@ -157,7 +159,8 @@ final class ModelManager {
     /// True when Tag Speakers can run without asking the narrator to pick a model.
     var isReady: Bool {
         if selection == "apple" { return AppleTextModel.availability.ok }
-        if selection.hasPrefix("claude:") { return ClaudeAccount.shared.isSetUp }
+        if let cloud = CloudTextService.parse(selection) { return CloudText.account(cloud.service).isSetUp }
+        if selection.hasPrefix("omlx:") { return OMLXServer.shared.isConnected }
         if selection.hasPrefix("catalog:") { return downloaded.contains(String(selection.dropFirst(8))) }
         if selection.hasPrefix("file:") { return FileManager.default.fileExists(atPath: String(selection.dropFirst(5))) }
         return false
@@ -170,11 +173,13 @@ final class ModelManager {
     // MARK: Loading
 
     /// Loads the chosen model (once) and returns it.
-    /// `bookAllowed`: the book's `cloudTextAllowed`; Claude sends nothing without it.
+    /// `bookAllowed`: the book's permission for the chosen model's company
+    /// (`ProjectSettings.allowsText`); a cloud model sends nothing without it.
     func model(bookAllowed: Bool = false, book: String? = nil) async throws -> TextModel {
-        if selection.hasPrefix("claude:") {
-            return try ClaudeTextModel(modelID: String(selection.dropFirst(7)), bookAllowed: bookAllowed, book: book)
+        if let cloud = CloudTextService.parse(selection) {
+            return try CloudText.model(cloud.service, modelID: cloud.modelID, bookAllowed: bookAllowed, book: book)
         }
+        if selection.hasPrefix("omlx:") { return try OMLXServer.shared.model(String(selection.dropFirst(5))) }
         if selection == "apple" {
             let a = AppleTextModel.availability
             guard a.ok else { throw ModelError.appleUnavailable(a.why) }

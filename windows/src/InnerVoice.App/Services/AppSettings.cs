@@ -46,7 +46,12 @@ public sealed class AppSettings
     public DateTime? ClaudeConsent { get; set; }
     /// The Claude models the key can use, from Anthropic's model list (no book text is sent).
     public List<InnerVoice.Core.AI.ClaudeModelInfo>? ClaudeModels { get; set; }
-    /// The narrator checked "Don't show the estimate again" before a Claude run.
+    /// The same for ChatGPT (OpenAI) and Gemini's text models (Google).
+    public DateTime? OpenAIConsent { get; set; }
+    public DateTime? GeminiTextConsent { get; set; }
+    public List<InnerVoice.Core.AI.ClaudeModelInfo>? OpenAITextModels { get; set; }
+    public List<InnerVoice.Core.AI.ClaudeModelInfo>? GeminiTextModels { get; set; }
+    /// The narrator checked "Don't show the estimate again" before a cloud model's run.
     public bool SkipClaudeCostQuestion { get; set; }
     public List<string> RecentProjects { get; set; } = [];
 

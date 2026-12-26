@@ -30,6 +30,11 @@ public static class ChatTemplates
 
     /// Whether the template opens a reasoning block that must be closed up front so the
     /// model writes the continuation straight away (Qwen 3 hybrid models).
+    /// The empty reasoning block the template itself writes when thinking is off: Qwen4's has
+    /// no line breaks, Qwen 3's does.
+    public static string EmptyThinking(string? template) =>
+        !HasThinking(template) ? "" : template!.Contains("<think>\\n") || template.Contains("<think>\n") ? "<think>\n\n</think>\n\n" : "<think></think>";
+
     public static bool HasThinking(string? template) => template?.Contains("<think>") == true;
 
     /// Text that ends a turn, for trimming output when the end token is printed as text.
@@ -49,7 +54,8 @@ public static class ChatTemplates
 
     /// The prompt text without a BOS token; tokenize it with special tokens on so the
     /// tokenizer adds BOS where the model expects one.
-    public static string Render(this ChatTemplate t, IEnumerable<ChatMessage> messages, string prefill, bool closeThinking = false)
+    public static string Render(this ChatTemplate t, IEnumerable<ChatMessage> messages, string prefill, bool closeThinking = false,
+                                string emptyThinking = "<think>\n\n</think>\n\n")
     {
         var o = new StringBuilder();
         switch (t)
@@ -74,7 +80,7 @@ public static class ChatTemplates
             case ChatTemplate.ChatML:
                 foreach (var m in messages) o.Append("<|im_start|>").Append(Raw(m.Role)).Append('\n').Append(m.Content).Append("<|im_end|>\n");
                 o.Append("<|im_start|>assistant\n");
-                if (closeThinking) o.Append("<think>\n\n</think>\n\n");
+                if (closeThinking) o.Append(emptyThinking);
                 break;
             case ChatTemplate.Llama3:
                 foreach (var m in messages) o.Append("<|start_header_id|>").Append(Raw(m.Role)).Append("<|end_header_id|>\n\n").Append(m.Content).Append("<|eot_id|>");

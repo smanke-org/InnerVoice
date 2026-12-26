@@ -22,7 +22,7 @@ public sealed class TextModel(LlamaEngine engine, string displayName) : ITextMod
             using var reg = ct.Register(engine.Cancel);
             var text = await Task.Run(() =>
             {
-                var prompt = engine.Template.Render(messages, "", engine.CloseThinking);
+                var prompt = engine.Template.Render(messages, "", engine.CloseThinking, engine.EmptyThinking);
                 return engine.Generate(prompt, maxTokens, grammar: grammar, progress: progress) ?? "";
             }, ct);
             ct.ThrowIfCancellationRequested();
@@ -123,15 +123,16 @@ public sealed class ModelManager
 
     public CatalogModel? CatalogModel => Selection.StartsWith("catalog:") ? ModelCatalog.Model(Selection["catalog:".Length..]) : null;
 
-    public bool SelectionIsClaude => Selection.StartsWith(Claude.SelectionPrefix);
+    /// The chosen cloud service and model; null for a model on this PC.
+    public (CloudTextService Service, string ModelID)? CloudSelection => CloudTextServices.Parse(Selection);
 
     public string SelectionName =>
-        SelectionIsClaude ? ClaudeAccount.Shared.NameOf(Selection[Claude.SelectionPrefix.Length..]) :
+        CloudSelection is { } c ? CloudText.Account(c.Service).NameOf(c.ModelID) :
         CatalogModel?.Name ?? (Selection.StartsWith("file:") ? Path.GetFileNameWithoutExtension(Selection["file:".Length..]) : "No model");
 
     /// True when Tag Speakers can run without asking the narrator to pick a model.
     public bool IsReady =>
-        SelectionIsClaude ? ClaudeAccount.Shared.IsSetUp :
+        CloudSelection is { } c ? CloudText.Account(c.Service).IsSetUp :
         CatalogModel is { } m ? Downloaded.Contains(m.Id) : Selection.StartsWith("file:") && File.Exists(Selection["file:".Length..]);
 
     public bool SelectionRunsOnGpu => CatalogModel is { } m ? ModelCatalog.FitsGpu(m, Hardware) : Hardware.HasGpu;
@@ -141,10 +142,10 @@ public sealed class ModelManager
     public sealed class ModelException(string message) : Exception(message);
 
     /// Loads the chosen model (once) and returns it. `bookAllowed`: the book's
-    /// `cloudTextAllowed`; Claude sends nothing without it.
+    /// permission for the chosen cloud service (`AllowsText`); nothing is sent without it.
     public async Task<ITextModel> Model(bool bookAllowed = false, string book = "")
     {
-        if (SelectionIsClaude) return ClaudeAccount.Shared.Model(Selection[Claude.SelectionPrefix.Length..], bookAllowed, book);
+        if (CloudSelection is { } cloud) return CloudText.Account(cloud.Service).TextModel(cloud.ModelID, bookAllowed, book);
         if (!LlamaLibrary.IsAvailable) throw new ModelException("The AI engine (llama.cpp) is missing from this copy of InnerVoice. Reinstall InnerVoice.");
         string? path = null;
         if (CatalogModel is { } m)

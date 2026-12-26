@@ -453,6 +453,10 @@ public struct ProjectSettings: Codable, Hashable, Sendable {
     /// When the narrator allowed this book's text to be sent to Claude (Anthropic's cloud
     /// model) for the AI features. nil: never sent.
     public var cloudTextAllowed: Date?
+    /// The same for ChatGPT (OpenAI) and for Gemini's text models (Google; apart from
+    /// `googleVoicesAllowed`, which covers Gemini TTS only). nil: never sent.
+    public var openAITextAllowed: Date?
+    public var googleTextAllowed: Date?
     /// Off when the narrator turned off "Use This Mac's Pronunciations" for this book; nil
     /// (older files, and the usual case) is on (`PronunciationLists`).
     public var computerPronunciationsOff: Bool?

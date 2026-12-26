@@ -6,7 +6,7 @@ namespace InnerVoice.Core.AI;
 
 /// One downloadable GGUF model. The SHA-256 is the Hugging Face repo's LFS object id.
 public sealed record CatalogModel(string Id, string Name, string Repo, string File, long Bytes, string Sha256,
-                                  int Quality, int Speed, string Blurb, string License)
+                                  int Quality, int Speed, string Blurb, string License, bool FromChina = false)
 {
     public string DownloadUrl => $"https://huggingface.co/{Repo}/resolve/main/{File}";
     public string SizeDescription => $"{Bytes / 1_000_000_000.0:0.0} GB";
@@ -53,6 +53,11 @@ public static class ModelCatalog
             "ef728c8e0c337fd1067b947af006e38a9ef2419e56feced4fd29b4bf0636e30c", 4, 4, "Large-model accuracy at mid-size speed (it only wakes part of itself per word).", "Apache 2.0"),
         new("gemma-4-31b", "Gemma 4 31B", "unsloth/gemma-4-31B-it-GGUF", "gemma-4-31B-it-UD-Q4_K_XL.gguf", 18_822_970_304,
             "9e92cb6236044c6a9870af406029c74a76e0571c157a6f95df724dcc8c7a1575", 5, 2, "The most accurate reader here, best for tangled ensemble scenes. Slow.", "Apache 2.0"),
+        // A mixture of experts: about 3 billion of its 35 billion weights work on each word. From
+        // Alibaba's Qwen team; added 2026-12-26 at the narrator's request, not measured on the
+        // sample book in this format yet. Needs llama.cpp b13723 or later.
+        new("qwen4-35b-a3b", "Qwen4 35B A3B", "lmstudio-community/Qwen4-35B-A3B-GGUF", "Qwen4-35B-A3B-Q4_K_M.gguf", 36_078_191_840,
+            "f471cd0986419792f35f7f8459f710490375c91eec7960a3a72bbde8fd50b88b", 4, 4, "The largest download here; wakes only a small part of itself per word, so it reads quickly for its size.", "Apache 2.0", FromChina: true),
     ];
 
     public static CatalogModel? Model(string id) => All.FirstOrDefault(m => m.Id == id);

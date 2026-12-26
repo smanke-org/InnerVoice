@@ -105,7 +105,8 @@ extension SelfTest {
                       "\(String(describing: doc.tagging.status?.job))")
             }
             doc.tagging.stop()
-            for _ in 0..<50 where doc.tagging.isRunning { try? await Task.sleep(for: .milliseconds(100)) }
+            // A big model being loaded finishes loading before the run ends.
+            for _ in 0..<600 where doc.tagging.isRunning { try? await Task.sleep(for: .milliseconds(100)) }
         } else {
             print("SKIP confirming the model starts Build Summaries: no model downloaded on this Mac")
         }

@@ -10,17 +10,54 @@ public readonly record struct ClaudePrice(double Input, double Output);
 
 public static class ClaudePricing
 {
-    /// Anthropic's list prices for the built-in models. A model that isn't listed (new ones
-    /// come from the Models API) shows tokens only.
+    /// Anthropic's list prices (checked 2026-12-26). The Models API lists new models but not
+    /// their prices, so a newer model than these is estimated from its family (`Assumed`).
     public static readonly IReadOnlyDictionary<string, ClaudePrice> PerMillion = new Dictionary<string, ClaudePrice>
     {
         ["claude-fable-5-2"] = new(8, 40),
+        ["claude-fable-5-1"] = new(10, 50),
+        ["claude-fable-5"] = new(10, 50),
+        ["claude-opus-5-6"] = new(4, 20),
         ["claude-opus-5-5"] = new(4, 20),
+        ["claude-opus-5"] = new(5, 25),
+        ["claude-opus-4-8"] = new(5, 25),
+        ["claude-opus-4-7"] = new(5, 25),
+        ["claude-opus-4-6"] = new(5, 25),
+        ["claude-sonnet-5-6"] = new(2, 10),
         ["claude-sonnet-5-5"] = new(2, 10),
+        ["claude-sonnet-5"] = new(2, 10),
+        ["claude-sonnet-4-6"] = new(3, 15),
         ["claude-haiku-5-5"] = new(0.10, 0.50),
+        ["claude-haiku-4-5"] = new(1, 5),
     };
 
-    public static ClaudePrice? Price(string modelID) => PerMillion.TryGetValue(modelID, out var p) ? p : null;
+    /// The list price; an ID's release date ("-20251001") doesn't matter.
+    public static ClaudePrice? Price(string modelID) => PerMillion.TryGetValue(Undated(modelID), out var p) ? p : null;
+
+    /// For a model newer than any listed: the newest listed model of its family, whose price
+    /// estimates use until this list has the real one. null for listed, older and unknown models.
+    public static (string ModelID, ClaudePrice Price)? Assumed(string modelID)
+    {
+        if (Price(modelID) is not null || Family(modelID) is not { } family) return null;
+        var newest = PerMillion.Keys.Where(k => Family(k) == family).OrderByDescending(Version, ByVersion).FirstOrDefault();
+        return newest is not null && ByVersion.Compare(Version(newest), Version(modelID)) < 0 ? (newest, PerMillion[newest]) : null;
+    }
+
+    /// "opus" for "claude-opus-5-6"; null for anything not named that way.
+    public static string? Family(string modelID)
+    {
+        var parts = modelID.Split('-');
+        return parts.Length >= 3 && parts[0] == "claude" && parts[1].Length > 0 && parts[1].All(char.IsLetter) && int.TryParse(parts[2], out _)
+            ? parts[1] : null;
+    }
+
+    static int[] Version(string modelID) =>
+        Undated(modelID).Split('-').Where(p => int.TryParse(p, out _)).Select(int.Parse).ToArray();
+
+    static string Undated(string modelID) => System.Text.RegularExpressions.Regex.Replace(modelID, @"-\d{8}$", "");
+
+    /// Part by part, a shorter version first (5 before 5.5).
+    static readonly Comparer<int[]> ByVersion = Comparer<int[]>.Create((a, b) => a.AsSpan().SequenceCompareTo(b));
 }
 
 /// A rough count of what a Claude run sends and gets back, worked out on the PC from the text
@@ -36,7 +73,9 @@ public readonly record struct CostEstimate(int InputTokens = 0, int OutputTokens
 
     /// null for a model without a known price.
     public double? Dollars(string modelID) =>
-        ClaudePricing.Price(modelID) is { } p ? InputTokens / 1_000_000.0 * p.Input + OutputTokens / 1_000_000.0 * p.Output : null;
+        (TextPricing.Price(modelID) ?? TextPricing.Assumed(modelID)?.Price) is { } p ? InputTokens / 1_000_000.0 * p.Input + OutputTokens / 1_000_000.0 * p.Output : null;
+
+    static string Place(string modelID) => (CloudTextServices.Owner(modelID) ?? CloudTextService.Claude).PricePlace();
 
     /// "about $1.20", "less than $0.01", or "about 120,000 tokens" when the price isn't known.
     public string Phrase(string modelID)
@@ -51,9 +90,11 @@ public readonly record struct CostEstimate(int InputTokens = 0, int OutputTokens
     public string Sentence(string modelID)
     {
         var tokens = RoundTokens(TotalTokens).ToString("N0", Us);
-        if (ClaudePricing.Price(modelID) is not null)
+        if (TextPricing.Price(modelID) is not null)
             return $"Estimated cost: {Phrase(modelID)} (about {tokens} tokens). This is an estimate made on your PC; your bill may differ.";
-        return $"Estimated size: about {tokens} tokens. InnerVoice doesn't know this model's price; check it in the Claude Console. This is an estimate; your bill may differ.";
+        if (TextPricing.Assumed(modelID) is { } assumed)
+            return $"Estimated cost: {Phrase(modelID)} (about {tokens} tokens), using the price of {assumed.ModelID} because InnerVoice doesn't know this newer model's price yet; check it {Place(modelID)}. This is an estimate; your bill may differ.";
+        return $"Estimated size: about {tokens} tokens. InnerVoice doesn't know this model's price; check it {Place(modelID)}. This is an estimate; your bill may differ.";
     }
 
     internal static string Money(double d) =>

@@ -124,7 +124,7 @@ public static class HelpContent
             Keys(
                 ("Narration Tools", "You'll narrate the book yourself: who's speaking on every line, character summaries, the Index, the Teleprompter and Narrator Scripts."),
                 ("Produce with AI Voices", "You'll make the audiobook with AI voices: give every character a voice and a tone, hear a table read, and export the audio. The Steps bar ends with Voices and Listen.")),
-            Tip("Your manuscript stays on this PC. The only things InnerVoice downloads are the AI model you choose, once. The exceptions are Claude, ElevenLabs, Gemini TTS and Speechify (VoiceStudio voices stay on this PC too), which you have to set up and allow for each book: see Choosing a Model and Voices & Listening."),
+            Tip("Your manuscript stays on this PC. The only things InnerVoice downloads are the AI model you choose, once. The exceptions are Claude, ChatGPT, Gemini, ElevenLabs, Gemini TTS and Speechify (VoiceStudio voices stay on this PC too), which you have to set up and allow for each book: see Choosing a Model and Voices & Listening."),
         ],
 
         HelpTopic.OpeningManuscript =>
@@ -153,7 +153,7 @@ public static class HelpContent
             T("Lines you assigned yourself are never changed by Tag Speakers. Stop (Ctrl+.) keeps everything done so far, and Tag Speakers carries on from there next time. Edit › Undo Tag Speakers (Ctrl+Z) takes the whole run back."),
             T("Tag Speakers needs a model on this PC. If there isn't one yet, it offers to open Settings › AI. Without one, you can still assign every line yourself."),
             H("Privacy"),
-            T("A downloaded model runs on your PC: your manuscript, your cast and your notes never leave it, and InnerVoice works offline. The only thing downloaded is the model you choose, once. Claude is the exception: it runs in the cloud, and only books you allow are sent to it (see Choosing a Model)."),
+            T("A downloaded model runs on your PC: your manuscript, your cast and your notes never leave it, and InnerVoice works offline. The only thing downloaded is the model you choose, once. Claude, ChatGPT and Gemini are the exception: they run in the cloud, and only books you allow are sent to them (see Choosing a Model)."),
             Tip("When it's done, a banner says how many lines need you. Click Review to see them, or press Ctrl+Down to go to the next one in the manuscript."),
         ],
 
@@ -309,7 +309,7 @@ public static class HelpContent
             H("New models and voices"),
             T("InnerVoice reads ElevenLabs', Gemini TTS's and Speechify's models and voices from each service's own API, when the app opens and once a day, so a new model or voice appears without an InnerVoice update. Settings › Voices › Models and Voices shows when each was last updated and what's new since (new models are also marked New in the model menus); click Refresh to check now, or Got It to clear the New marks. Only the lists are fetched: no book text is sent. Your chosen model never changes on its own. If a service stops offering it, Settings says so and suggests the closest model. Newer Gemini models can be chosen too; their cost is estimated from the closest model InnerVoice knows. Gemini's thirty voices are built in, because Google doesn't list them, and Speechify has a single model."),
             H("ElevenLabs and your manuscript"),
-            T("ElevenLabs, Gemini TTS, Speechify and Claude are the only parts of InnerVoice that send your book anywhere. Set ElevenLabs up in Settings › Voices: create an API key at elevenlabs.io, paste it, check it, and tick that you understand your text goes to ElevenLabs. The key is kept in Windows Credential Manager."),
+            T("ElevenLabs, Gemini TTS, Speechify and the cloud AI models (Claude, ChatGPT, Gemini) are the only parts of InnerVoice that send your book anywhere. Set ElevenLabs up in Settings › Voices: create an API key at elevenlabs.io, paste it, check it, and tick that you understand your text goes to ElevenLabs. The key is kept in Windows Credential Manager."),
             T("Then each book asks before its text is sent for the first time, when you choose ElevenLabs for it, or the first time it plays or exports with ElevenLabs. If you don't allow it, nothing plays until you do, or until you choose an engine that runs on this PC from the engine menu on the Voices page. A table read or an exported book sends the whole manuscript, so allow it only for books you have the right to share. Stop Sending This Book on the Voices page (or the Book menu) ends it for that book, and Disconnect in Settings › Voices forgets the key. The Cloud Usage button shows the characters sent and your plan's credits."),
             H("Gemini TTS and your manuscript"),
             T("Gemini TTS sends your book to Google, so it's set up the same way: in Settings › Voices, create a Gemini API key in Google AI Studio (turn on billing for its project: on the free tier Google may use what you send to improve its products, and the free limits are too small for a book), paste it, check it, and tick that you understand your text goes to Google. The key is kept in Windows Credential Manager."),
@@ -369,7 +369,7 @@ public static class HelpContent
                 ("Match Case", "Only fix it when the capitals match, so Will the name doesn't change will"),
                 ("Note", "Anything else: where it comes from, what the author said"),
                 ("Confirmed", "Mark it once the author has confirmed it"),
-                ("Suggest Spellings", "Cloud: Claude suggests a Say It As for each term without one. Only the terms and the sentence each first appears in are sent; you check each spelling you want to use")),
+                ("Suggest Spellings", "Cloud: your cloud model (Claude, ChatGPT or Gemini) suggests a Say It As for each term without one. Only the terms and the sentence each first appears in are sent; you check each spelling you want to use")),
         ],
 
         HelpTopic.NarratorsAndScripts =>
@@ -377,7 +377,7 @@ public static class HelpContent
             T("For a production with more than one narrator, choose Book › Narrators… (or click Narrators… in Cast) and add them. Then cast each character to one of them on the character's page."),
             H("Narrator Scripts"),
             T("Choose File › Export…, pick Narrator Script and the narrator, and save it as PDF or Word. It has only their lines, each with its cue line and its chapter and paragraph, and the summaries of the characters they voice. Send it to the narrator; they don't need InnerVoice."),
-            T("A chapter with a recap (\"Previously…\", from right-clicking the chapter's text and choosing Chapter Recap…, or from Book › Claude (Cloud) › Write Chapter Recaps) has it under the chapter's title."),
+            T("A chapter with a recap (\"Previously…\", from right-clicking the chapter's text and choosing Chapter Recap…, or from Book › Cloud AI › Write Chapter Recaps) has it under the chapter's title."),
             H("The whole manuscript"),
             T("File › Export… also saves the Tagged Manuscript as PDF or Word, with colors, initials and a key to the characters, for printing or reading on a tablet, and the Cast List as PDF, Word or CSV."),
         ],
@@ -410,7 +410,7 @@ public static class HelpContent
 
         HelpTopic.ChoosingModel =>
         [
-            T("The model is the AI that reads your book. Most run on your PC and are downloaded once; Claude runs in the cloud. Settings › AI (or Book › Choose a Model…) lists the models, each with a note on how well it fits this PC."),
+            T("The model is the AI that reads your book. Most run on your PC and are downloaded once; Claude, ChatGPT and Gemini run in the cloud. Settings › AI (or Book › Choose a Model…) lists the models, each with a note on how well it fits this PC."),
             H("Memory and graphics card"),
             T("The advice comes from your PC's memory and its graphics card. A model that fits in the graphics card's memory runs fastest; one that doesn't runs partly or fully on the processor, which is much slower. On a PC without a graphics card the AI can use, the smaller models finish much sooner. A model too big for your memory makes everything slow."),
             Keys(
@@ -424,26 +424,26 @@ public static class HelpContent
                 ("Delete…", "Free the disk space it takes; you can download it again later"),
                 ("Use a GGUF File…", "Use a model file you already have"),
                 ("Change Models Folder…", "Keep models somewhere else, like a drive with more room; they take several gigabytes")),
-            H("Claude (cloud)"),
-            T("Claude is Anthropic's AI, offered after the downloaded models and marked Cloud. It is the most accurate choice and needs no download, but it runs on Anthropic's computers: each passage of the book is sent to Anthropic while Tag Speakers or Build Summaries runs, and Anthropic charges for what you use."),
+            H("Claude, ChatGPT and Gemini (cloud)"),
+            T("Claude is Anthropic's AI, offered after the downloaded models and marked Cloud. It is the most accurate choice and needs no download, but it runs on Anthropic's computers: each passage of the book is sent to Anthropic while Tag Speakers or Build Summaries runs, and Anthropic charges for what you use. ChatGPT (OpenAI) and Gemini (Google) work the same way, each with its own API key, its own yes and its own permission in every book. An API key is billed apart from a ChatGPT, Claude or Gemini subscription."),
             Keys(
-                ("Set Up…", "Read the cloud warning, paste an API key from the Claude Console and agree; the key is kept in Windows Credential Manager"),
-                ("Model menu", "Pick Claude Fable, Opus, Sonnet or Haiku; new models appear on their own"),
-                ("Use Claude", "Tag and summarize with Claude from now on"),
-                ("Disconnect", "Forget the key; nothing more is sent")),
-            T("Each book asks once before anything is sent: \"Send this book to Claude?\" Until you say yes, nothing from that book leaves your PC. To take the yes back, choose Book › Stop Sending This Book to Claude. Anthropic doesn't train on API data unless your organization has opted in; the setup window links to how to check."),
-            T("After Tag Speakers runs with Claude, Review Claude's Changes lists every line it gave a new speaker. Everything starts checked; uncheck what you don't want and click Undo Unchecked, and those lines go back to how they were, in one Undo step. Keep All keeps everything. Lines you assigned yourself are never changed. To keep Claude's changes straight away instead, turn off Book › Review Claude's Changes for that book."),
+                ("Set Up…", "Read the cloud warning, paste an API key from the company (a link takes you there) and agree; the key is kept in Windows Credential Manager"),
+                ("Model menu", "Pick one of the models your key can use; new models appear within a day, or click Refresh. No InnerVoice update is needed"),
+                ("Use Claude, Use ChatGPT, Use Gemini", "Tag and summarize with it from now on"),
+                ("Disconnect", "Nothing more is sent, and the key is forgotten (a Gemini key stays while your Gemini voices use it)")),
+            T("Each book asks once for each company before anything is sent, for example \"Send this book to Claude?\" Until you say yes, nothing from that book leaves your PC. To take the yes back, choose Book › Stop Sending This Book to Claude. Anthropic and OpenAI don't train on API data unless your organization has opted in. Google doesn't with a paid key, but with a free Gemini key it may, and people may read the text. The setup window links to each company's rules."),
+            T("After Tag Speakers runs with a cloud model, Review AI Changes lists every line it gave a new speaker. Everything starts checked; uncheck what you don't want and click Undo Unchecked, and those lines go back to how they were, in one Undo step. Keep All keeps everything. Lines you assigned yourself are never changed. To keep the changes straight away instead, turn off Book › Review AI Changes for that book."),
             H("What it costs"),
-            T("Before Tag Speakers, Build Summaries or any of Claude's own features sends a book, InnerVoice shows the estimated cost for the model you picked, worked out on your PC from the book's length (nothing is sent to count it). It's an estimate: your bill may differ. A model InnerVoice doesn't know the price of shows tokens only. Tick \"Don't show the estimate again\" to skip it next time."),
-            T("While Claude is the chosen model, or this book uses ElevenLabs, Gemini TTS or Speechify voices, a Cloud Usage button (a bar chart) appears in the toolbar. It shows, for each cloud model, the tokens sent and received (characters for ElevenLabs, characters and seconds of audio for Gemini TTS and Speechify), the number of requests and the cost at the list price, with charts by day. Switch between This Book and All Books. ElevenLabs also shows your plan's credits used and left; for Claude, your account's remaining credit is in the Claude Console. Only these numbers are kept, on this PC, never any text from your books."),
-            H("Claude's own features"),
-            T("Book › Claude (Cloud) has four features that only Claude does. Each one sends text to Anthropic, so each asks first, and each is one Undo step. They use the Claude model you picked, or Claude Sonnet when a downloaded model is chosen."),
+            T("Before Tag Speakers, Build Summaries or any of the Cloud AI features sends a book, InnerVoice shows the estimated cost for the model you picked, worked out on your PC from the book's length (nothing is sent to count it). It's an estimate: your bill may differ. A model InnerVoice doesn't know the price of shows tokens only. Tick \"Don't show the estimate again\" to skip it next time."),
+            T("While a cloud model is chosen, or this book uses ElevenLabs, Gemini TTS or Speechify voices, a Cloud Usage button (a bar chart) appears in the toolbar. It shows, for each cloud model, the tokens sent and received (characters for ElevenLabs, characters and seconds of audio for Gemini TTS and Speechify), the number of requests and the cost at the list price, with charts by day. Switch between This Book and All Books. ElevenLabs also shows your plan's credits used and left; what's left with the other companies is on their billing pages. Only these numbers are kept, on this PC, never any text from your books."),
+            H("Cloud AI features"),
+            T("Book › Cloud AI has four features that need Claude, ChatGPT or Gemini. Each one sends text to that company, so each asks first, and each is one Undo step. They use the cloud model you picked, or the first one you set up when a downloaded model is chosen."),
             Keys(
                 ("Clean Up Text…", "Finds what importing left behind: scanning mistakes, words broken by a hyphen, page numbers and headers, footnote markers, spaced-out letters. Only the project changes; your manuscript file never does, and lines you assigned keep their speakers"),
                 ("Write Chapter Recaps…", "A short \"Previously…\" for each chapter; right-click the chapter's text and choose Chapter Recap… to read or edit it. Edit it, and it's yours. Narrator Scripts include it"),
                 ("Suggest Delivery Hints…", "How each line is performed beyond its tone (\"barely audible\", \"through gritted teeth\"). Hints go to ElevenLabs only, as audio tags; right-click a line and choose Delivery Hint… to edit one. Produce with AI Voices books only"),
                 ("Suggest Spellings…", "A Say It As for each pronunciation without one; only the terms and the sentence each first appears in are sent. You confirm each one")),
-            T("With Book › Review Claude's Changes on, fixes, recaps and hints wait in a list to keep or leave out; nothing changes until you apply them. Suggested spellings always wait for you."),
+            T("With Book › Review AI Changes on, fixes, recaps and hints wait in a list to keep or leave out; nothing changes until you apply them. Suggested spellings always wait for you."),
             Tip("With a downloaded model, your manuscript never leaves this PC. The model download is the only time the AI goes online."),
         ],
 

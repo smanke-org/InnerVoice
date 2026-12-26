@@ -18,7 +18,9 @@ namespace InnerVoice.App.Windows;
 /// there's at least one. The Mac's CloudInUse.
 public static class CloudInUse
 {
-    public static bool Claude() => ModelManager.Shared.SelectionIsClaude;
+    public static bool Claude() => Text(CloudTextService.Claude);
+    /// The cloud model chosen in Settings › AI is this service's.
+    public static bool Text(CloudTextService s) => ModelManager.Shared.CloudSelection?.Service == s;
 
     /// The ElevenLabs key while ElevenLabs is set up (Credential Manager, with the narrator's
     /// yes); the engine sets this when it starts. null: not set up, so never in use.
@@ -57,7 +59,7 @@ public static class CloudInUse
         return engine == VoiceEngine.Speechify || (engine == VoiceEngine.Mixed && EngineSwitches.Shared.IsOn(VoiceEngine.Speechify));
     }
 
-    public static bool Any(Project project) => Claude() || ElevenLabs(project) || Gemini(project) || Speechify(project);
+    public static bool Any(Project project) => ModelManager.Shared.CloudSelection is not null || ElevenLabs(project) || Gemini(project) || Speechify(project);
 }
 
 /// The toolbar's Cloud Usage popover: for each cloud model, tokens in and out (characters for
@@ -97,15 +99,16 @@ public sealed class CloudUsageView : UserControl
     void Build()
     {
         var book = allBooks ? null : project.UsageKey();
-        var (showClaude, showEleven, showGemini, showSpeechify) = Shown(project, book, CloudUsageStore.Shared.Records);
+        var (_, showEleven, showGemini, showSpeechify) = Shown(project, book, CloudUsageStore.Shared.Records);
+        var texts = CloudTextServices.All.Where(s => CloudInUse.Text(s) || CloudUsageStore.Shared.Records.Any(r => r.Service == s.Usage() && (book is null || r.Book == book))).ToList();
         var records = CloudUsageStore.Shared.Records
-            .Where(r => (r.Service == CloudService.Claude && showClaude) || (r.Service == CloudService.Elevenlabs && showEleven)
+            .Where(r => texts.Any(s => s.Usage() == r.Service) || (r.Service == CloudService.Elevenlabs && showEleven)
                         || (r.Service == CloudService.Google && showGemini) || (r.Service == CloudService.Speechify && showSpeechify)).ToList();
-        var services = new[] { showClaude ? "Anthropic" : null, showEleven ? "ElevenLabs" : null, showGemini ? "Google" : null, showSpeechify ? "Speechify" : null }.OfType<string>().ToList();
+        var services = texts.Select(s => (string?)s.Company()).Concat(new[] { showEleven ? "ElevenLabs" : null, showGemini ? "Google" : null, showSpeechify ? "Speechify" : null }).OfType<string>().Distinct().ToList();
         var totals = CloudUsage.Totals(records, book);
         var days = CloudUsage.ByDay(records, book);
         var mm = ModelManager.Shared;
-        string? currentClaude = mm.SelectionIsClaude ? mm.Selection[Claude.SelectionPrefix.Length..] : null;
+        string? currentModel = mm.CloudSelection?.ModelID;
 
         var panel = new StackPanel { Spacing = Look.Md, Margin = new Thickness(Look.Lg) };
         var switcher = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 0 };
@@ -123,22 +126,22 @@ public sealed class CloudUsageView : UserControl
         head.Children.Add(Ui.Row(Look.Sm, Ui.Text("Cloud Usage", 16, FontWeight.SemiBold), badge));
         panel.Children.Add(head);
 
-        if (showClaude)
+        foreach (var text in texts)
         {
-            var claude = totals.Where(t => t.Service == CloudService.Claude).ToList();
+            var claude = totals.Where(t => t.Service == text.Usage()).ToList();
             var col = new StackPanel { Spacing = Look.Sm };
-            if (claude.Count == 0) col.Children.Add(Empty("Nothing sent to Claude yet" + (allBooks ? "." : " for this book.")));
+            if (claude.Count == 0) col.Children.Add(Empty($"Nothing sent to {text.Title()} yet" + (allBooks ? "." : " for this book.")));
             foreach (var t in claude)
             {
-                col.Children.Add(ModelRow(ClaudeAccount.Shared.NameOf(t.Model), t.Model == currentClaude,
+                col.Children.Add(ModelRow(CloudText.NameOf(t.Model), t.Model == currentModel,
                     [("Tokens in", t.InputTokens + t.CacheReadTokens + t.CacheWriteTokens), ("Tokens out", t.OutputTokens), ("Requests", t.Requests)],
                     t.Cost is { } c ? Money(c) : "Price not known"));
                 if (CloudUsageStore.Shared.ClaudeTokensLeft(t.Model) is { } left)
                     col.Children.Add(Ui.Caption($"{left.ToString("N0", Us)} tokens left in this minute's rate limit"));
             }
             if (claude.Count > 1)
-                col.Children.Add(Ui.Text($"All Claude models: {Money(claude.Select(c => c.Cost ?? 0).Sum())}", 13, FontWeight.SemiBold));
-            col.Children.Add(Ui.Caption("Costs are worked out from Anthropic's list prices and may differ from your bill. Your account's remaining credit is in the Claude Console.", TextWrapping.Wrap));
+                col.Children.Add(Ui.Text($"All {text.Title()} models: {Money(claude.Select(c => c.Cost ?? 0).Sum())}", 13, FontWeight.SemiBold));
+            col.Children.Add(Ui.Caption($"Costs are worked out from {text.Company()}'s list prices and may differ from your bill. Your account's billing page has the exact amount.", TextWrapping.Wrap));
             panel.Children.Add(Section("Claude", col));
         }
 
@@ -197,13 +200,13 @@ public sealed class CloudUsageView : UserControl
             foreach (var (model, hex) in colors)
                 legend.Children.Add(Ui.Row(Look.Xs, Ui.Dot(hex), Ui.Caption(model)).Also(r => r.Margin = new Thickness(0, 0, Look.Md, 0)));
             panel.Children.Add(legend);
-            // Tokens and characters on separate charts: a day of Claude's millions of tokens
+            // Tokens and characters on separate charts: a day of an AI model's millions of tokens
             // would flatten the voices' characters to nothing.
-            var tokenDays = days.Where(d => d.Service == CloudService.Claude).ToList();
-            var voiceDays = days.Where(d => d.Service != CloudService.Claude).ToList();
+            var tokenDays = days.Where(d => d.Service.IsText()).ToList();
+            var voiceDays = days.Where(d => !d.Service.IsText()).ToList();
             if (tokenDays.Count > 0)
             {
-                panel.Children.Add(Ui.Headline("Claude by day"));
+                panel.Children.Add(Ui.Headline("AI models by day"));
                 panel.Children.Add(Chart(tokenDays, colors, r => r.TotalTokens, "Tokens", 130, money: false));
             }
             if (voiceDays.Count > 0)
@@ -235,7 +238,7 @@ public sealed class CloudUsageView : UserControl
 
     static string Label(CloudUsageRecord r) => r.Service switch
     {
-        CloudService.Claude => ClaudeAccount.Shared.NameOf(r.Model),
+        CloudService.Claude or CloudService.Openai or CloudService.GeminiText => CloudText.NameOf(r.Model),
         CloudService.Elevenlabs => $"ElevenLabs ({r.Model})",
         CloudService.Speechify => $"Speechify ({r.Model})",
         _ => $"Gemini ({r.Model})",

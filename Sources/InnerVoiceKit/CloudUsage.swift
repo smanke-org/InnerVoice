@@ -2,7 +2,11 @@ import Foundation
 
 /// What the cloud services used, per day, book and model: numbers only, never book text.
 public struct CloudUsageRecord: Codable, Hashable, Sendable {
-    public enum Service: String, Codable, Sendable { case claude, elevenlabs, google, speechify }
+    public enum Service: String, Codable, Sendable { case claude, elevenlabs, google, speechify, openai
+        /// Gemini's text models; `google` is Gemini TTS, billed by the second.
+        case geminiText
+        public var isText: Bool { self == .claude || self == .openai || self == .geminiText }
+    }
 
     /// "yyyy-MM-dd" in the Mac's time zone.
     public var day: String
@@ -30,16 +34,16 @@ public struct CloudUsageRecord: Codable, Hashable, Sendable {
 
     public var totalTokens: Int { inputTokens + outputTokens + cacheReadTokens + cacheWriteTokens }
 
-    /// Dollars at Anthropic's list prices (cache reads 0.1×, cache writes 1.25× the input
-    /// price). nil for ElevenLabs and for models without a known price.
+    /// Dollars at the company's list prices (cached input at its own price, Claude's cache
+    /// writes 1.25× the input price). nil for ElevenLabs and for models without a known price.
     public var cost: Double? {
         if service == .google {
             guard let m = GeminiTTS.Model(rawValue: model) else { return nil }
             return (audioSeconds ?? 0) * m.dollarsPerSecond() + Double(inputTokens) * 0.5 / 1_000_000
         }
-        guard service == .claude, let p = ClaudePricing.price(for: model) else { return nil }
-        let input = Double(inputTokens) + Double(cacheReadTokens) * 0.1 + Double(cacheWriteTokens) * 1.25
-        return (input * p.input + Double(outputTokens) * p.output) / 1_000_000
+        guard service.isText, let p = TextPricing.price(for: model), let cached = TextPricing.cachedPrice(for: model) else { return nil }
+        let input = Double(inputTokens) + Double(cacheWriteTokens) * 1.25
+        return (input * p.input + Double(cacheReadTokens) * cached + Double(outputTokens) * p.output) / 1_000_000
     }
 
     public mutating func add(_ other: CloudUsageRecord) {

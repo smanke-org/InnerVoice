@@ -298,11 +298,13 @@ struct BookCommands: Commands {
             Button("Choose Model…") { focus?.workspace.modelSheetJob = .choose; focus?.workspace.showModelSheet = true }
                 .disabled(focus == nil)
             ClaudeMenu(focus: focus, running: running)
-            if focus?.document.project.settings.cloudTextAllowed != nil {
-                Button("Stop Sending This Book to Claude") {
-                    if let f = focus { f.document.setCloudTextAllowed(false, undoManager: f.undoManager) }
+            ForEach(CloudTextService.allCases) { s in
+                if focus?.document.project.settings.cloudTextAllowed(s) != nil {
+                    Button("Stop Sending This Book to \(s.title)") {
+                        if let f = focus { f.document.setCloudTextAllowed(s, false, undoManager: f.undoManager) }
+                    }
+                    .disabled(running)
                 }
-                .disabled(running)
             }
             Button("Book Stats…") { focus?.workspace.showBookStats = true }
                 .disabled(focus == nil)
@@ -434,16 +436,16 @@ enum RevisionImport {
     }
 }
 
-/// Book › Claude (Cloud): the features only Claude does. Each one asks before it sends
+/// Book › Cloud AI: the features only a cloud model does (Claude, ChatGPT or Gemini). Each one asks before it sends
 /// anything (the book's permission, then the estimated cost).
 struct ClaudeMenu: View {
     let focus: ProjectFocus?
     let running: Bool
 
     var body: some View {
-        Menu("Claude (Cloud)") {
-            if !ClaudeAccount.shared.isSetUp {
-                Button("Set Up Claude…") { focus?.workspace.modelSheetJob = .choose; focus?.workspace.showModelSheet = true }
+        Menu("Cloud AI") {
+            if CloudText.featureModel == nil {
+                Button("Set Up a Cloud Model…") { focus?.workspace.modelSheetJob = .choose; focus?.workspace.showModelSheet = true }
                     .disabled(focus == nil)
                 Divider()
             }
@@ -452,7 +454,7 @@ struct ClaudeMenu: View {
                     Button(job.rawValue + "…") {
                         if let f = focus { f.document.claude.run(job, undoManager: f.undoManager) }
                     }
-                    .disabled(focus == nil || running || !ClaudeAccount.shared.isSetUp)
+                    .disabled(focus == nil || running || CloudText.featureModel == nil)
                 }
             }
         }

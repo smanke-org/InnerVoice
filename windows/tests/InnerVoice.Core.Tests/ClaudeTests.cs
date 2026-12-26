@@ -125,7 +125,7 @@ public class ClaudeTests
     [Fact]
     public void BuiltInModelsAndWords()
     {
-        Assert.Equal(["claude-fable-5-2", "claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"], Claude.BuiltIn.Select(m => m.Id));
+        Assert.Equal(["claude-fable-5-2", "claude-opus-5-6", "claude-opus-5-5", "claude-sonnet-5-6", "claude-sonnet-5-5", "claude-haiku-5-5"], Claude.BuiltIn.Select(m => m.Id));
         Assert.Contains(Claude.DefaultModelID, Claude.BuiltIn.Select(m => m.Id));
         Assert.Equal("Claude runs in the cloud: the book text you send goes to Anthropic. Anthropic doesn't train on API data unless your organization has opted in. Check your organization's privacy settings in the Claude Console.",
                      Claude.Warning);

@@ -10,7 +10,7 @@ namespace InnerVoice.App.Windows;
 /// a suggested Say It As. One undo step either way.
 public sealed partial class ProjectWindow
 {
-    /// Returns false when nothing ran (Off, busy, no model, or Claude wasn't allowed).
+    /// Returns false when nothing ran (Off, busy, no model, or the cloud model wasn't allowed).
     public async Task<bool> FindUnfamiliarWords()
     {
         var settings = Document.Project.Settings;
@@ -30,7 +30,7 @@ public sealed partial class ProjectWindow
         }
         var chunks = UnfamiliarPrompt.Chunks(Document.Project, Document.Index);
         if (chunks.Count > 0 && (!await EnsureModel()
-            || !await ClaudeAllowed("Find Unfamiliar Words", () => CostEstimator.Requests(chunks.Select(c => c.Messages), 1200))))
+            || !await CloudAllowed("Find Unfamiliar Words", () => CostEstimator.Requests(chunks.Select(c => c.Messages), 1200))))
         {
             Document.ApplyQuietly(p => p.Pronunciations = before);
             return false;

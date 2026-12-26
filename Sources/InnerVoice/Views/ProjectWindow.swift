@@ -168,6 +168,11 @@ struct ProjectWindow: View {
         return doc.fileURL == fileURL || NSDocumentController.shared.documents.count == 1
     }
 
+    private var settingsButton: some View {
+        Button("Settings", systemImage: "gearshape") { SystemHooks.openSettings() }
+            .help("InnerVoice Settings (⌘,)")
+    }
+
     private var split: some View {
         NavigationSplitView {
             ProjectSidebar(document: document, workspace: workspace)
@@ -268,6 +273,12 @@ struct ProjectWindow: View {
             ToolbarItem {
                 CloudUsageButton(document: document)
             }
+        }
+        // The gear stays in the toolbar of a narrow window instead of moving into the » menu.
+        if #available(macOS 26.1, *) {
+            ToolbarItem { settingsButton }.visibilityPriority(.high)
+        } else {
+            ToolbarItem { settingsButton }
         }
         ToolbarItem {
             HelpButton(topic: workspace.page.helpTopic)

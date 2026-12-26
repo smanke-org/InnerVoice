@@ -755,6 +755,21 @@ enum Snapshot {
                         if let s = SettingsWindow.shared.window { capture(s, "\(dir)/settings-\(tab.rawValue)-\(mode).png") }
                     }
                 }
+                // The end of the AI tab: the cloud models and oMLX.
+                SettingsWindow.shared.show(tab: .ai)
+                try? await Task.sleep(for: .seconds(0.9))
+                if let w = SettingsWindow.shared.window {
+                    func scrollers(_ v: NSView) -> [NSScrollView] { (v as? NSScrollView).map { [$0] } ?? v.subviews.flatMap(scrollers) }
+                    for sv in scrollers(w.contentView ?? NSView()) where (sv.documentView?.frame.height ?? 0) > sv.contentView.bounds.height + 1 {
+                        for part in 1...3 {
+                            let end = sv.documentView!.frame.height - sv.contentView.bounds.height
+                            sv.contentView.scroll(to: NSPoint(x: 0, y: (sv.documentView!.isFlipped ? 1 : 0) * end * CGFloat(part) / 3))
+                            sv.reflectScrolledClipView(sv.contentView)
+                            try? await Task.sleep(for: .seconds(0.4))
+                            capture(w, "\(dir)/settings-ai-scrolled\(part)-dark.png")
+                        }
+                    }
+                }
                 // Orpheus turned off (test runs never save the switch).
                 EngineSwitches.shared.set(.orpheus, on: false)
                 SettingsWindow.shared.show(tab: .voices)

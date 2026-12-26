@@ -63,9 +63,10 @@ import SwiftUI
         if allowed { VoiceCastingRun.castIfNeeded(document: self) }
     }
 
-    /// Lets this book's text go to Claude for the AI features (the narrator said yes), or stops it.
-    func setCloudTextAllowed(_ allowed: Bool, undoManager: UndoManager?) {
-        updateSettings(allowed ? "Allow Claude" : "Stop Sending to Claude", undoManager: undoManager) { $0.cloudTextAllowed = allowed ? .now : nil }
+    /// Lets this book's text go to a cloud AI model's company (the narrator said yes), or
+    /// stops it. Each company has its own yes.
+    func setCloudTextAllowed(_ service: CloudTextService, _ allowed: Bool, undoManager: UndoManager?) {
+        updateSettings(allowed ? "Allow \(service.title)" : "Stop Sending to \(service.title)", undoManager: undoManager) { $0.setCloudText(service, allowed: allowed ? .now : nil) }
     }
 
     func setVoiceEngine(_ engine: VoiceEngine, undoManager: UndoManager?) {

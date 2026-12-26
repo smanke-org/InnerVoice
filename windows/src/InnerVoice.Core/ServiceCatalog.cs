@@ -6,9 +6,9 @@ using System.Text.RegularExpressions;
 
 namespace InnerVoice.Core;
 
-/// The cloud voice services whose models and voices are read from their own APIs. To add a
+/// The cloud services whose models and voices are read from their own APIs. To add a
 /// service: a case here and a branch in the app's `ServiceCatalogs.Fetch`.
-public enum CatalogService { Elevenlabs, Speechify, Gemini }
+public enum CatalogService { Elevenlabs, Speechify, Gemini, Claude, Openai, GeminiText }
 
 /// One service's last refresh: what it listed, and what's new since the refresh before.
 /// A refresh only updates the lists; the model the narrator chose never changes on its own.
@@ -61,10 +61,16 @@ public static class ServiceCatalog
 {
     public static readonly TimeSpan Interval = TimeSpan.FromDays(1);
 
+    /// The services in Settings › Voices; Claude is a text model, shown in Settings › AI.
+    public static readonly IReadOnlyList<CatalogService> VoiceServices = [CatalogService.Elevenlabs, CatalogService.Speechify, CatalogService.Gemini];
+
     public static string Title(this CatalogService s) => s switch
     {
         CatalogService.Elevenlabs => "ElevenLabs",
         CatalogService.Speechify => "Speechify",
+        CatalogService.Claude => "Claude",
+        CatalogService.Openai => "ChatGPT",
+        CatalogService.GeminiText => "Gemini",
         _ => "Gemini TTS",
     };
 
@@ -75,6 +81,8 @@ public static class ServiceCatalog
     /// else the first listed.
     public static string? Suggestion(string retired, IReadOnlyList<string> models)
     {
+        // "claude-opus-5-5": the family is "claude-opus-", whatever the version.
+        if (AI.TextPricing.Family(retired) is { } claude && models.FirstOrDefault(m => AI.TextPricing.Family(m) == claude) is { } same) return same;
         var family = Regex.Replace(retired, @"[_-]?v?\d[\w.]*$", "");
         return models.FirstOrDefault(m => family.Length > 0 && m.StartsWith(family, StringComparison.Ordinal)) ?? models.FirstOrDefault();
     }

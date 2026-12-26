@@ -486,6 +486,10 @@ public sealed class ProjectSettings : ModelObject
     /// When the narrator allowed this book's text to be sent to Claude (Anthropic's cloud
     /// model) for the AI features. null: never sent.
     public AppleDate? CloudTextAllowed { get; set; }
+    /// The same for ChatGPT (OpenAI) and for Gemini's text models (Google). Gemini's voices
+    /// have their own (`GoogleVoicesAllowed`).
+    public AppleDate? OpenAITextAllowed { get; set; }
+    public AppleDate? GoogleTextAllowed { get; set; }
     /// Show Claude's changes in a list to keep or undo after each Tag Speakers run.
     /// null: on (the default); false: keep them straight away like a local model's.
     [JsonPropertyName("reviewCloudAI")] public bool? ReviewCloudAI { get; set; }
@@ -571,7 +575,8 @@ public sealed class ProjectSettings : ModelObject
         Style = Style, UnsureBelow = UnsureBelow, ShowInitials = ShowInitials, PovCharacterID = PovCharacterID,
         ColorNarration = ColorNarration, Purpose = Purpose, StepsDone = StepsDone is null ? null : [.. StepsDone],
         CastingStyle = CastingStyle, NarrationRole = NarrationRole, MinorVoices = MinorVoices, ShadeStrength = ShadeStrength,
-        NarratorGender = NarratorGender, CloudTextAllowed = CloudTextAllowed, ReviewCloudAI = ReviewCloudAI,
+        NarratorGender = NarratorGender, CloudTextAllowed = CloudTextAllowed, OpenAITextAllowed = OpenAITextAllowed, GoogleTextAllowed = GoogleTextAllowed,
+        ReviewCloudAI = ReviewCloudAI,
         VoiceEngine = VoiceEngine, NarratorVoices = CastVoice.CopyMap(NarratorVoices), CloudVoicesAllowed = CloudVoicesAllowed,
         GoogleVoicesAllowed = GoogleVoicesAllowed, SpeechifyVoicesAllowed = SpeechifyVoicesAllowed,
         RoleVoices = RoleVoices?.ToDictionary(kv => kv.Key, kv => CastVoice.CopyMap(kv.Value)!),

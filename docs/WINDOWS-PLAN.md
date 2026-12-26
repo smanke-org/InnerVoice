@@ -354,7 +354,7 @@ a download outside the Microsoft Store (see Distribution).
 | Runtime | **.NET 10** (LTS, supported to November 2028). .NET 8 reaches end of support on 2026-11-10, so don't start on it. | MIT |
 | UI | **Avalonia** (latest stable), Fluent theme, MVVM with CommunityToolkit.Mvvm | MIT |
 | Manuscript view | **AvaloniaEdit**, read-only document with a background renderer, a colorizer and a custom margin (details below) | MIT |
-| Local AI | **llama.cpp** pinned to the Mac's build (b11205), through a thin P/Invoke binding; LLamaSharp as the fallback (details below) | MIT |
+| Local AI | **llama.cpp** pinned to the Mac's build (b13723), through a thin P/Invoke binding; LLamaSharp as the fallback (details below) | MIT |
 | PDF import | **PdfPig** (letters and words with positions, font sizes) | Apache-2.0 |
 | Word import and export | **DocumentFormat.OpenXml** | MIT |
 | HTML and EPUB chapters | **AngleSharp** (forgiving HTML), `System.Xml` for well-formed XHTML, OPF and ODT | MIT |
@@ -408,7 +408,7 @@ a grammar sampler, KV-cache reuse through `llama_memory_seq_rm`, LoRA adapters).
 template engines don't allow.
 
 - **Recommended:** a thin P/Invoke binding (about 300 lines of C#) over the **official
-  llama.cpp b11205 Windows release DLLs** (`win-cpu-x64`, `win-cpu-arm64`,
+  llama.cpp b13723 Windows release DLLs** (`win-cpu-x64`, `win-cpu-arm64`,
   `win-vulkan-x64`). Both apps then run the same llama.cpp build, Gemma 4, Llama 3.1, Phi-4, gpt-oss and Mistral Small
   support is guaranteed (the catalog since 2026-11-13: same files and SHA-256 as the Mac;
   `mistral` and `harmony` chat formats; a saved Qwen 3 choice is cleared; the suggestion is
@@ -639,7 +639,7 @@ Each ends in something a narrator can use. Repository: a `windows/` folder in th
 
 **W0 — Setup and spikes (about a week).** Solution, CI on GitHub Actions producing
 `win-x64` and `win-arm64` zips, Windows 11 ARM VM. Spikes: the AvaloniaEdit renderer on a
-placeholder novel (speed), and llama.cpp b11205 loading Gemma 4 E2B with a grammar on
+placeholder novel (speed), and llama.cpp b13723 loading Gemma 4 E2B with a grammar on
 Windows. Decide P/Invoke vs LLamaSharp here.
 *Usable:* nothing yet for narrators; the risks are settled.
 
@@ -679,8 +679,8 @@ zero: `0.1.0` ships as `0.1.0.0`.
 ## W0 decisions (2026-11-10)
 
 - **llama.cpp binding:** our own P/Invoke binding (`windows/src/InnerVoice.Core/AI/LlamaNative.cs`)
-  over the official b11205 DLLs, not LLamaSharp. Struct sizes and offsets are tested against
-  clang's numbers for b11205's `llama.h`. On this Mac it ran Gemma 4 26B A4B through the Mac
+  over the official b13723 DLLs, not LLamaSharp. Struct sizes and offsets are tested against
+  clang's numbers for b13723's `llama.h`. On this Mac it ran Gemma 4 26B A4B through the Mac
   app's llama.framework with a JSON grammar. `windows/tools/fetch-llama.sh` fetches the
   Windows DLLs (Vulkan x64, CPU ARM64) with SHA-256 checks. They need the Visual C++ runtime:
   CI copies it next to the app for zip builds; the Store package declares the VCLibs

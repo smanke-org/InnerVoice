@@ -511,20 +511,22 @@ struct ProjectSettingsSheet: View {
             }
             VStack(alignment: .leading, spacing: Space.sm) {
                 HStack(spacing: Space.sm) {
-                    Text("Claude").font(.headline)
-                    CloudBadge(service: "Anthropic")
+                    Text("Cloud AI").font(.headline)
+                    CloudBadge(service: "Anthropic, OpenAI or Google")
                 }
-                Toggle("Review Claude’s changes before keeping them", isOn: Binding(
+                Toggle("Review the cloud model’s changes before keeping them", isOn: Binding(
                     get: { document.project.settings.reviewsCloudAI },
-                    set: { on in document.updateSettings("Review Claude’s Changes", undoManager: undoManager) { $0.reviewCloudAI = on ? nil : false } }
+                    set: { on in document.updateSettings("Review Cloud AI Changes", undoManager: undoManager) { $0.reviewCloudAI = on ? nil : false } }
                 ))
-                Text("After Tag Speakers runs with Claude, a list shows every line it changed, so you can keep or undo each one; Clean Up Text, chapter recaps and delivery hints wait in a list too. Turn this off to keep Claude’s changes straight away, as with a model on your Mac. Suggested spellings always wait for you.")
+                Text("After Tag Speakers runs with Claude, ChatGPT or Gemini, a list shows every line it changed, so you can keep or undo each one; Clean Up Text, chapter recaps and delivery hints wait in a list too. Turn this off to keep its changes straight away, as with a model on your Mac. Suggested spellings always wait for you.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-                if document.project.settings.cloudTextAllowed != nil {
-                    Button("Stop Sending This Book to Claude") { document.setCloudTextAllowed(false, undoManager: undoManager) }
-                        .controlSize(.small)
+                ForEach(CloudTextService.allCases) { s in
+                    if document.project.settings.cloudTextAllowed(s) != nil {
+                        Button("Stop Sending This Book to \(s.title)") { document.setCloudTextAllowed(s, false, undoManager: undoManager) }
+                            .controlSize(.small)
+                    }
                 }
             }
             HStack {

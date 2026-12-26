@@ -552,6 +552,8 @@ struct ClonedVoicesSection: View {
 struct LocalOriginBadge: View {
     /// Qwen3-TTS (developed in China) or Chatterbox (parts developed in China).
     var engine: VoiceEngine = .qwen
+    /// Another explanation, for a tagging model.
+    var about: String?
 
     static let text = "Developed in China · Runs on this Mac"
     static let detail = "Qwen3-TTS comes from Alibaba’s Qwen team in China. It runs entirely on this Mac from open model files (Apache 2.0): your book’s text and the audio never leave the Mac, and it never connects to Alibaba or any server in China. The only network use is the one-time model download from Hugging Face."
@@ -567,7 +569,7 @@ struct LocalOriginBadge: View {
             .foregroundStyle(.green)
             .background(.green.opacity(0.12), in: Capsule())
             .fixedSize()
-            .help(engine == .chatterbox ? Self.chatterboxDetail : Self.detail)
+            .help(about ?? (engine == .chatterbox ? Self.chatterboxDetail : Self.detail))
     }
 }
 

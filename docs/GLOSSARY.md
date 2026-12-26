@@ -76,7 +76,7 @@ Calm, clear, encouraging. Talk to the narrator as "you". Say "click".
 | Voice brief | The AI's casting note in Voice Notes: pitch, pace, texture, attitude, and the contrast with scene partners | voice profile, direction |
 | Physical Description | A character's looks, field by field, with Inferred labels, Changes During the Story and Continuity to Check; for author profiles, not narration | appearance profile, physical profile |
 | Uses parts developed in China | The label on Chatterbox (CosyVoice and 3D-Speaker parts from Alibaba); it still runs only on the Mac, like Qwen3-TTS's "Developed in China" | Chinese model |
-| Cloud | Marks what sends text off the Mac: ElevenLabs and Gemini TTS (voices) and Claude (the cloud model) | online, remote |
+| Cloud | Marks what sends text off the Mac: ElevenLabs and Gemini TTS (voices) and the cloud AI models (Claude, ChatGPT, Gemini) | online, remote |
 | Send This Book to ElevenLabs / Google | The per-book permission before any of its text goes to that company (each asks separately); Stop Sending This Book ends it | consent, opt in |
 | Sound | A sigh, laugh, gasp, groan, sniffle, yawn or cough a speech tag asks for; Orpheus performs it | effect, tag |
 | Casting | Choosing a voice for each character from the summary; Cast Voices Again redoes it | auto-assign, matching |
@@ -108,9 +108,13 @@ Calm, clear, encouraging. Talk to the narrator as "you". Say "click".
 | Follow My Voice | The Teleprompter moving on as you read aloud, from speech recognized on the Mac (nothing recorded or sent); "Listening", "Lost My Place" | voice tracking, auto-scroll, voice control, AI follow |
 | Next key / Previous key | The keys that move the Teleprompter on and back (Settings › Teleprompter), or a recorded key a pedal or clicker sends ("Record Key…") | hotkey, shortcut, trigger |
 | Revised Manuscript | A new draft imported into an existing project | update, new version |
-| Model | The AI that reads the book: downloaded, Apple's on-device model, or Claude (Cloud) | engine, LLM |
-| Estimated cost | What a Claude run will cost with the chosen model, worked out on the Mac before anything is sent; tokens only for a model with no known price. Always called an estimate | price, quote, bill |
-| Clean Up Text | Book › Claude: Claude finds what importing left in the text (scanning mistakes, broken hyphenation, page numbers and headers, footnote markers, letter spacing) and proposes fixes. Only the project changes | proofread, OCR fix, repair |
-| Recap | "Previously…": a short summary of the story so far at the start of a chapter. Written by Claude (Write Chapter Recaps) or the narrator; in the inspector, Narrator Scripts and, when asked, Export Audio | summary, synopsis, previously-on |
+| Model | The AI that reads the book: downloaded, Apple's on-device model, one the oMLX app runs on this Mac, or Claude, ChatGPT or Gemini (Cloud) | engine, LLM |
+| ChatGPT | OpenAI's models in Settings › AI (Cloud). The company is OpenAI | GPT, OpenAI model |
+| Gemini | Google's text models in Settings › AI (Cloud). Its voices are Gemini TTS, with their own permission | Google AI |
+| oMLX | A separate free Mac app that runs MLX models; InnerVoice can use its models instead of the built-in engine. Not Cloud: it runs on this Mac | MLX server |
+| Cloud AI | The Book menu's features that need a cloud model | Claude features |
+| Estimated cost | What a cloud model's run will cost with the chosen model, worked out on the Mac before anything is sent; tokens only for a model with no known price. Always called an estimate | price, quote, bill |
+| Clean Up Text | Book › Cloud AI: the cloud model finds what importing left in the text (scanning mistakes, broken hyphenation, page numbers and headers, footnote markers, letter spacing) and proposes fixes. Only the project changes | proofread, OCR fix, repair |
+| Recap | "Previously…": a short summary of the story so far at the start of a chapter. Written by the cloud model (Write Chapter Recaps) or the narrator; in the inspector, Narrator Scripts and, when asked, Export Audio | summary, synopsis, previously-on |
 | Delivery hint | How a line is performed beyond its tone ("barely audible", "through gritted teeth"). ElevenLabs only, sent as an audio tag | direction, emotion tag, stage direction |
-| Suggest Spellings | Claude proposes a Say It As for pronunciation terms without one; the narrator confirms each | auto-pronounce |
+| Suggest Spellings | The cloud model proposes a Say It As for pronunciation terms without one; the narrator confirms each | auto-pronounce |

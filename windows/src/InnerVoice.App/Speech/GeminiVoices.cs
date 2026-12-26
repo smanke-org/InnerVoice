@@ -199,25 +199,36 @@ public sealed class GeminiVoices : IVoiceEngine
     /// Saves the key (empty deletes it) and the narrator's yes.
     public void Save(string newKey, bool consent)
     {
+        StoreKey(newKey);
+        if (AppPaths.IsTestRun) testConsent = consent ? DateTime.UtcNow : null;
+        else AppSettings.Update(s => s.GeminiConsent = consent ? DateTime.UtcNow : null);
+        Notify();
+    }
+
+    /// Changes the key only: Gemini's text models (Settings › AI) use the same one, with their
+    /// own yes.
+    public void SaveKey(string newKey)
+    {
+        StoreKey(newKey);
+        Notify();
+    }
+
+    void StoreKey(string newKey)
+    {
         newKey = newKey.Trim();
         lock (gate)
         {
             key = newKey.Length == 0 ? null : newKey;
             keyRead = true;
         }
-        if (StoresInCredentialManager)
-        {
-            if (newKey.Length == 0) CredentialStore.Delete(CredentialTarget);
-            else CredentialStore.Write(CredentialTarget, newKey);
-        }
-        if (AppPaths.IsTestRun) testConsent = consent ? DateTime.UtcNow : null;
-        else AppSettings.Update(s => s.GeminiConsent = consent ? DateTime.UtcNow : null);
-        Notify();
+        if (!StoresInCredentialManager) return;
+        if (newKey.Length == 0) CredentialStore.Delete(CredentialTarget);
+        else CredentialStore.Write(CredentialTarget, newKey);
     }
 
-    /// Forgets the key and the yes. Books keep their permission, but nothing is sent until
-    /// Gemini TTS is set up again.
-    public void Disconnect() => Save("", consent: false);
+    /// Forgets the yes, and the key unless Gemini's text models still use it. Books keep their
+    /// permission, but nothing is sent until Gemini TTS is set up again.
+    public void Disconnect() => Save(AI.KeyedTextAccount.Gemini.Consented ? ApiKey ?? "" : "", consent: false);
 
     void Notify() => Dispatcher.UIThread.Post(() => Changed?.Invoke());
 

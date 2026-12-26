@@ -99,7 +99,7 @@ public static class SpellingPrompt
         {
             if (p.Pronunciations.Find(x => x.Id == s.PronunciationID) is not { } pr || !string.IsNullOrWhiteSpace(pr.SayItAs)) continue;
             pr.SayItAs = s.SayItAs;
-            if (pr.Notes.Length == 0 && s.Note.Length > 0) pr.Notes = s.Note + " (suggested by Claude)";
+            if (pr.Notes.Length == 0 && s.Note.Length > 0) pr.Notes = s.Note + " (suggested by AI)";
             n++;
         }
         return n;

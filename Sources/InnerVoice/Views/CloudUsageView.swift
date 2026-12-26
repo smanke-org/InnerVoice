@@ -2,11 +2,11 @@ import Charts
 import InnerVoiceKit
 import SwiftUI
 
-/// Which cloud services this book is using right now: Claude when it's the chosen model,
+/// Which cloud services this book is using right now: a text model when it's the chosen one,
 /// ElevenLabs only when this book has it turned on (allowed, and its engine or one of Mix
 /// Engines'). The Usage button shows only when there's at least one.
 enum CloudInUse {
-    @MainActor static func claude() -> Bool { ModelManager.shared.selection.hasPrefix("claude:") }
+    @MainActor static func text() -> CloudTextService? { CloudTextService.parse(ModelManager.shared.selection)?.service }
 
     @MainActor static func elevenLabs(_ project: Project) -> Bool {
         guard project.showsVoices, project.settings.cloudVoicesAllowed != nil, ElevenLabs.shared.isSetUp else { return false }
@@ -25,7 +25,7 @@ enum CloudInUse {
         return project.engineInUse == .speechify
     }
 
-    @MainActor static func any(_ project: Project) -> Bool { claude() || elevenLabs(project) || gemini(project) || speechify(project) }
+    @MainActor static func any(_ project: Project) -> Bool { text() != nil || elevenLabs(project) || gemini(project) || speechify(project) }
 }
 
 /// The toolbar's Usage button: tokens, cost and what's left for each cloud model, in a popover.
@@ -54,17 +54,17 @@ struct CloudUsageView: View {
         // A service shows while it's in use, and always once it has usage here: an engine
         // switched off later still cost what it cost.
         let used = Set(store.records.filter { book == nil || $0.book == book }.map(\.service))
-        let showClaude = CloudInUse.claude() || used.contains(.claude)
+        let texts = CloudTextService.allCases.filter { CloudInUse.text() == $0 || used.contains($0.usage) }
         let showEleven = CloudInUse.elevenLabs(project) || used.contains(.elevenlabs)
         let showGemini = CloudInUse.gemini(project) || used.contains(.google)
         let showSpeechify = CloudInUse.speechify(project) || used.contains(.speechify)
         let records = store.records.filter {
-            ($0.service == .claude && showClaude) || ($0.service == .elevenlabs && showEleven) || ($0.service == .google && showGemini) || ($0.service == .speechify && showSpeechify)
+            texts.map(\.usage).contains($0.service) || ($0.service == .elevenlabs && showEleven) || ($0.service == .google && showGemini) || ($0.service == .speechify && showSpeechify)
         }
-        let services = [showClaude ? "Anthropic" : nil, showEleven ? "ElevenLabs" : nil, showGemini ? "Google" : nil, showSpeechify ? "Speechify" : nil].compactMap { $0 }
+        let services: [String] = (texts.map { Optional($0.company) } + [showEleven ? "ElevenLabs" : nil, showGemini && !texts.contains(.gemini) ? "Google" : nil, showSpeechify ? "Speechify" : nil]).compactMap { $0 }
         let totals = CloudUsage.totals(records, book: book)
         let days = CloudUsage.byDay(records, book: book)
-        let currentClaude = ModelManager.shared.selection.hasPrefix("claude:") ? String(ModelManager.shared.selection.dropFirst(7)) : nil
+        let currentModel = CloudTextService.parse(ModelManager.shared.selection)?.modelID
         VStack(alignment: .leading, spacing: Space.md) {
             HStack {
                 Text("Cloud Usage").font(.title3.weight(.semibold))
@@ -79,14 +79,14 @@ struct CloudUsageView: View {
                 .fixedSize()
             }
 
-            if showClaude {
-                section("Claude", systemImage: "sparkles") {
-                    let claude = totals.filter { $0.service == .claude }
+            ForEach(texts) { service in
+                section(service.title, systemImage: "sparkles") {
+                    let claude = totals.filter { $0.service == service.usage }
                     if claude.isEmpty {
-                        empty("Nothing sent to Claude yet" + (allBooks ? "." : " for this book."))
+                        empty("Nothing sent to \(service.title) yet" + (allBooks ? "." : " for this book."))
                     }
                     ForEach(claude, id: \.model) { t in
-                        modelRow(name: ClaudeAccount.shared.name(of: t.model), current: t.model == currentClaude,
+                        modelRow(name: CloudText.name(of: t.model), current: t.model == currentModel,
                                  lines: [
                                     ("Tokens in", t.inputTokens + t.cacheReadTokens + t.cacheWriteTokens),
                                     ("Tokens out", t.outputTokens),
@@ -99,10 +99,10 @@ struct CloudUsageView: View {
                         }
                     }
                     if claude.count > 1, let sum = Optional(claude.compactMap(\.cost).reduce(0, +)) {
-                        Text("All Claude models: \(sum.formatted(.currency(code: "USD").precision(.fractionLength(2...4))))")
+                        Text("All \(service.title) models: \(sum.formatted(.currency(code: "USD").precision(.fractionLength(2...4))))")
                             .font(.callout.weight(.medium))
                     }
-                    Text("Costs are worked out from Anthropic’s list prices and may differ from your bill. Your account’s remaining credit is in the Claude Console.")
+                    Text("Costs are worked out from \(service.company)’s list prices and may differ from your bill. Your account’s billing page has the exact amount.")
                         .font(.caption).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -163,10 +163,10 @@ struct CloudUsageView: View {
             if !days.isEmpty {
                 // Tokens and characters on separate charts: a day of Claude's millions of
                 // tokens would flatten the voices' characters to nothing.
-                let tokenDays = days.filter { $0.service == .claude }
-                let voiceDays = days.filter { $0.service != .claude }
+                let tokenDays = days.filter(\.service.isText)
+                let voiceDays = days.filter { !$0.service.isText }
                 if !tokenDays.isEmpty {
-                    Text("Claude by day").font(.headline)
+                    Text("AI models by day").font(.headline)
                     Chart(tokenDays, id: \.self) { r in
                         BarMark(x: .value("Day", date(r.day), unit: .day), y: .value("Tokens", r.totalTokens))
                             .foregroundStyle(by: .value("Model", label(r)))
@@ -205,7 +205,7 @@ struct CloudUsageView: View {
 
     private func label(_ r: CloudUsageRecord) -> String {
         switch r.service {
-        case .claude: ClaudeAccount.shared.name(of: r.model)
+        case .claude, .openai, .geminiText: CloudText.name(of: r.model)
         case .elevenlabs: "ElevenLabs (\(r.model))"
         case .google: "Gemini (\(r.model))"
         case .speechify: "Speechify (\(r.model))"

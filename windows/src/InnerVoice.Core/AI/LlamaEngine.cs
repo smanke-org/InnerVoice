@@ -21,6 +21,7 @@ public sealed unsafe class LlamaEngine : IDisposable
     public string? ModelPath { get; private set; }
     public ChatTemplate Template { get; private set; } = ChatTemplate.Plain;
     public bool CloseThinking { get; private set; }
+    public string EmptyThinking { get; private set; } = "";
     public string Description { get; private set; } = "";
 
     nint model, ctx;
@@ -110,6 +111,7 @@ public sealed unsafe class LlamaEngine : IDisposable
         var tmpl = tmplPtr == 0 ? null : Marshal.PtrToStringUTF8(tmplPtr);
         Template = ChatTemplates.Detect(tmpl);
         CloseThinking = ChatTemplates.HasThinking(tmpl);
+        EmptyThinking = ChatTemplates.EmptyThinking(tmpl);
         var buf = stackalloc byte[256];
         int n = LlamaNative.ModelDesc(m, buf, 256);
         Description = n > 0 ? Encoding.UTF8.GetString(buf, Math.Min(n, 255)) : "";

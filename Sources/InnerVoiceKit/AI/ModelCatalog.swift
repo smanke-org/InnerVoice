@@ -16,6 +16,8 @@ public struct CatalogModel: Identifiable, Hashable, Sendable {
     /// What it is good at, in a narrator's words.
     public let blurb: String
     public let license: String
+    /// Made by a company in China: the model row says so, and that it runs on this Mac.
+    public var fromChina = false
 
     public var downloadURL: URL { URL(string: "https://huggingface.co/\(repo)/resolve/main/\(file)")! }
     public var sizeDescription: String { ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file) }
@@ -75,6 +77,14 @@ public enum ModelCatalog {
                      file: "gemma-4-31B-it-UD-Q4_K_XL.gguf", bytes: 18_822_970_304,
                      sha256: "9e92cb6236044c6a9870af406029c74a76e0571c157a6f95df724dcc8c7a1575",
                      quality: 5, speed: 2, blurb: "The most accurate reader here, best for tangled ensemble scenes. Slow.", license: "Apache 2.0"),
+        // One file; the Unsloth and ggml-org copies are split in parts, which the downloader
+        // doesn't join. Needs llama.cpp b13723 or later ("qwen4" tokenizer). Added 2026-12-26 at
+        // the narrator's request; its accuracy hasn't been measured on the sample book yet.
+        CatalogModel(id: "qwen4-35b-a3b", name: "Qwen4 35B A3B", repo: "lmstudio-community/Qwen4-35B-A3B-GGUF",
+                     file: "Qwen4-35B-A3B-Q4_K_M.gguf", bytes: 36_078_191_840,
+                     sha256: "f471cd0986419792f35f7f8459f710490375c91eec7960a3a72bbde8fd50b88b",
+                     quality: 4, speed: 4, blurb: "The largest download here; wakes only a small part of itself per word, so it reads quickly for its size.", license: "Apache 2.0",
+                     fromChina: true),
     ]
 
     public static func model(id: String) -> CatalogModel? { all.first { $0.id == id } }

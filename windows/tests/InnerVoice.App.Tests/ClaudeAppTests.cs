@@ -82,7 +82,7 @@ public class ClaudeAppTests
             var target = doc.Project.Chapters.SelectMany(c => c.Paragraphs).First(x => x.Style == ParagraphStyle.Body && x.Text.Length > 20);
             doc.Change("Plant", p => p.Paragraph(target.Id, doc.Index)!.Text += " It was tbe night.");
             Assert.True(runner.Estimate(AIRunner.ClaudeJob.Cleanup).TotalTokens > 0);
-            Assert.Contains("estimate", runner.Estimate(AIRunner.ClaudeJob.Cleanup).Sentence(AIRunner.FeatureModelID));
+            Assert.Contains("estimate", runner.Estimate(AIRunner.ClaudeJob.Cleanup).Sentence(CloudText.FeatureModel!.Value.ModelID));
 
             // The book hasn't said yes: the model refuses and nothing is sent.
             await runner.RunClaude(AIRunner.ClaudeJob.Cleanup);
@@ -93,7 +93,7 @@ public class ClaudeAppTests
             await runner.RunClaude(AIRunner.ClaudeJob.Cleanup);
             Assert.Null(runner.Failure);
             Assert.NotEmpty(fake.Sent);
-            Assert.Equal(Claude.DefaultModelID, AIRunner.FeatureModelID); // a local model chosen: the features use Sonnet
+            Assert.Equal(Claude.DefaultModelID, CloudText.FeatureModel!.Value.ModelID); // a local model chosen: the features use Sonnet
             var fixes = runner.Proposals;
             Assert.NotNull(fixes);
             var fix = Assert.Single(fixes.Fixes);
@@ -433,11 +433,11 @@ public class ClaudeAppTests
             Assert.False(account.IsSetUp);
             Environment.SetEnvironmentVariable("INNERVOICE_MODEL", null);
             ClaudeAccount.TestHttp = null;
-            Assert.False(ModelManager.Shared.SelectionIsClaude); // Disconnect cleared the choice
+            Assert.False((ModelManager.Shared.CloudSelection?.Service == CloudTextService.Claude)); // Disconnect cleared the choice
             SnapSettings("Settings-AI-Claude-SetUp.png");
             if (Environment.GetEnvironmentVariable("INNERVOICE_SNAP_DIR") is { } dir)
             {
-                var setup = SettingsWindow.ClaudeSetupDialog();
+                var setup = SettingsWindow.CloudSetupDialog();
                 setup.Show();
                 for (int i = 0; i < 5; i++) Dispatcher.UIThread.RunJobs();
                 setup.CaptureRenderedFrame()?.Save(Path.Combine(dir, "SetUpClaude.png"), (int?)null);

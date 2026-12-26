@@ -2,41 +2,35 @@ import AppKit
 import InnerVoiceKit
 import Observation
 
-/// The questions before a whole-book Claude run: the book's permission (asked once, with the
+/// The questions before a whole-book cloud run (Claude, ChatGPT or Gemini): the book's permission (asked once, with the
 /// estimated cost), then, on later runs, the estimated cost again unless the narrator turned
 /// that off. The estimate is worked out on the Mac; nothing is sent to count tokens.
 @MainActor
 enum ClaudeAsk {
     static let skipKey = "claude.skipCostQuestion"
 
-    /// The Claude model the Claude-only features use: the chosen model when it's Claude,
-    /// otherwise the default (Sonnet).
-    static var featureModelID: String {
-        let s = ModelManager.shared.selection
-        return s.hasPrefix("claude:") ? String(s.dropFirst(7)) : ClaudeAccount.defaultModelID
-    }
-
     /// True to go ahead. `what` says what is sent ("the book, a passage at a time").
-    static func confirm(_ document: InnerVoiceDocument, undoManager: UndoManager?, action: String, modelID: String,
+    static func confirm(_ document: InnerVoiceDocument, undoManager: UndoManager?, action: String, service: CloudTextService, modelID: String,
                         estimate: CostEstimate, what: String = "the book, a passage at a time") -> Bool {
-        let name = ClaudeAccount.shared.name(of: modelID)
-        if document.project.settings.cloudTextAllowed == nil {
+        let account = CloudText.account(service)
+        let name = account.name(of: modelID)
+        if document.project.settings.cloudTextAllowed(service) == nil {
             guard !SystemHooks.isTestRun else { return false }
             let alert = NSAlert()
-            alert.messageText = "Send this book to Claude?"
-            alert.informativeText = ClaudeAccount.warning
+            alert.messageText = "Send this book to \(service.title)?"
+            alert.informativeText = account.warning
                 + "\n\n\(action) sends \(what) to \(name). \(estimate.sentence(modelID: modelID))"
-                + "\n\nInnerVoice sends text only when you run an AI feature. To stop, choose Book › Stop Sending This Book to Claude."
+                + "\n\nInnerVoice sends text only when you run an AI feature. To stop, choose Book › Stop Sending This Book to \(service.title)."
             alert.addButton(withTitle: "Don't Send")
-            alert.addButton(withTitle: "Send to Claude")
+            alert.addButton(withTitle: "Send to \(service.title)")
             guard alert.runModal() == .alertSecondButtonReturn else { return false }
-            document.setCloudTextAllowed(true, undoManager: undoManager)
+            document.setCloudTextAllowed(service, true, undoManager: undoManager)
             return true
         }
         guard !SystemHooks.isTestRun, !UserDefaults.standard.bool(forKey: skipKey) else { return true }
         let alert = NSAlert()
         alert.messageText = "\(action) with \(name)?"
-        alert.informativeText = "This sends \(what) to Anthropic (Cloud). \(estimate.sentence(modelID: modelID))"
+        alert.informativeText = "This sends \(what) to \(service.company) (Cloud). \(estimate.sentence(modelID: modelID))"
         alert.showsSuppressionButton = true
         alert.suppressionButton?.title = "Don’t show the estimate again"
         alert.addButton(withTitle: action)
@@ -47,9 +41,9 @@ enum ClaudeAsk {
     }
 }
 
-/// The Claude-only features (all Cloud): Clean Up Text, Write Chapter Recaps, Suggest
+/// The cloud features (they started as Claude's; ChatGPT and Gemini run them too): Clean Up Text, Write Chapter Recaps, Suggest
 /// Delivery Hints and Suggest Spellings. Each sends text only with a key, the narrator's yes
-/// in Settings and this book's permission (`ClaudeTextModel` checks all three). Results wait
+/// in Settings and this book's permission (the model class checks all three). Results wait
 /// for the narrator in a review list when Project Settings › Review Claude's changes is on
 /// (spellings always do: the narrator confirms each), and are applied in one Undo step.
 @Observable
@@ -100,12 +94,14 @@ final class ClaudeFeatures {
 
     private(set) var status: Status?
     var finished: String?
+    /// Whose model the last run used.
+    private(set) var service: CloudTextService = .claude
     var failure: String?
     var pending: Pending?
 
     @ObservationIgnored private weak var document: InnerVoiceDocument?
     @ObservationIgnored private var task: Task<Void, Never>?
-    @ObservationIgnored private var model: ClaudeTextModel?
+    @ObservationIgnored private var model: (any CloudTextModel)?
 
     init(document: InnerVoiceDocument) { self.document = document }
 
@@ -177,11 +173,12 @@ final class ClaudeFeatures {
         guard let document, !isRunning, !document.tagging.isRunning else { return }
         failure = nil
         finished = nil
-        guard ClaudeAccount.shared.isSetUp else {
-            failure = "Set up Claude first: Book › Choose Model…, then Set Up next to Claude."
+        guard let (service, modelID) = CloudText.featureModel else {
+            let title = CloudTextService.parse(ModelManager.shared.selection)?.service.title ?? "Claude, ChatGPT or Gemini"
+            failure = "Set up \(title) first: Book › Choose Model…, then Set Up."
             return
         }
-        let modelID = ClaudeAsk.featureModelID
+        self.service = service
         let reqs = requests(job, document.project, document.index, passageWords: 2500)
         guard !reqs.isEmpty else {
             finished = switch job {
@@ -193,9 +190,9 @@ final class ClaudeFeatures {
             return
         }
         let estimate = CostEstimator.requests(reqs.map(\.messages), outputEach: Self.outputEach(job))
-        guard ClaudeAsk.confirm(document, undoManager: undoManager, action: job.rawValue, modelID: modelID,
+        guard ClaudeAsk.confirm(document, undoManager: undoManager, action: job.rawValue, service: service, modelID: modelID,
                                 estimate: estimate, what: Self.what(job)) else { return }
-        status = Status(job: job, progress: 0, message: "\(job.rawValue) with Claude…")
+        status = Status(job: job, progress: 0, message: "\(job.rawValue) with \(service.title)…")
         task = Task { [weak self] in
             guard let self else { return }
             defer {
@@ -203,7 +200,7 @@ final class ClaudeFeatures {
                 self.model = nil
             }
             do {
-                let model = try ClaudeTextModel(modelID: modelID, bookAllowed: document.project.settings.cloudTextAllowed != nil, book: document.project.usageKey)
+                let model = try CloudText.model(service, modelID: modelID, bookAllowed: document.project.settings.cloudTextAllowed(service) != nil, book: document.project.usageKey)
                 self.model = model
                 var cleanup: [CleanupFix] = []
                 var recaps: [RecapProposal] = []
@@ -218,7 +215,7 @@ final class ClaudeFeatures {
                     let text: String
                     do {
                         text = try await model.complete(req.messages, grammar: nil, maxTokens: req.maxTokens)
-                    } catch ClaudeError.refused {
+                    } catch where CloudText.isRefusal(error) {
                         refused += 1
                         continue
                     }
@@ -254,12 +251,12 @@ final class ClaudeFeatures {
                 case .spellings: .spellings(spellings)
                 }
                 let skipped = refused + unreadable
-                let note = skipped == 0 ? "" : " Claude didn’t answer for \(skipped) of \(reqs.count) " + (skipped == 1 ? "passage." : "passages.")
+                let note = skipped == 0 ? "" : " \(service.title) didn’t answer for \(skipped) of \(reqs.count) " + (skipped == 1 ? "passage." : "passages.")
                 if proposals.count == 0 {
-                    self.finished = Self.nothing(job) + note
+                    self.finished = nothing(job) + note
                 } else if job == .spellings || document.project.settings.reviewsCloudAI {
                     self.pending = Pending(proposals: proposals, model: model.displayName)
-                    self.finished = Self.found(job, proposals.count) + note
+                    self.finished = found(job, proposals.count) + note
                 } else {
                     self.apply(proposals, undoManager: undoManager)
                     self.finished = Self.applied(job, proposals.count) + note
@@ -272,21 +269,21 @@ final class ClaudeFeatures {
         }
     }
 
-    private static func nothing(_ job: Job) -> String {
+    private func nothing(_ job: Job) -> String {
         switch job {
-        case .cleanup: "Claude found no import problems to fix."
-        case .recaps: "Claude wrote no recaps."
-        case .delivery: "Claude found no lines that need more than their tone."
-        case .spellings: "Claude had no spellings to suggest."
+        case .cleanup: "\(service.title) found no import problems to fix."
+        case .recaps: "\(service.title) wrote no recaps."
+        case .delivery: "\(service.title) found no lines that need more than their tone."
+        case .spellings: "\(service.title) had no spellings to suggest."
         }
     }
 
-    private static func found(_ job: Job, _ n: Int) -> String {
+    private func found(_ job: Job, _ n: Int) -> String {
         switch job {
-        case .cleanup: "Claude proposed \(n.formatted()) " + (n == 1 ? "fix" : "fixes") + " to review."
-        case .recaps: "Claude wrote \(n.formatted()) " + (n == 1 ? "recap" : "recaps") + " to review."
-        case .delivery: "Claude suggested \(n.formatted()) delivery " + (n == 1 ? "hint" : "hints") + " to review."
-        case .spellings: "Claude suggested \(n.formatted()) " + (n == 1 ? "spelling" : "spellings") + " to confirm."
+        case .cleanup: "\(service.title) proposed \(n.formatted()) " + (n == 1 ? "fix" : "fixes") + " to review."
+        case .recaps: "\(service.title) wrote \(n.formatted()) " + (n == 1 ? "recap" : "recaps") + " to review."
+        case .delivery: "\(service.title) suggested \(n.formatted()) delivery " + (n == 1 ? "hint" : "hints") + " to review."
+        case .spellings: "\(service.title) suggested \(n.formatted()) " + (n == 1 ? "spelling" : "spellings") + " to confirm."
         }
     }
 

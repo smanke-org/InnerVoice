@@ -25,11 +25,19 @@ final class ClaudeAccount {
     /// Built in, so the menu works before the first fetch; `refreshModels` adds new ones.
     nonisolated static let builtIn: [Model] = [
         Model(id: "claude-fable-5-2", name: "Claude Fable 5.2"),
+        Model(id: "claude-opus-5-6", name: "Claude Opus 5.6"),
         Model(id: "claude-opus-5-5", name: "Claude Opus 5.5"),
+        Model(id: "claude-sonnet-5-6", name: "Claude Sonnet 5.6"),
         Model(id: "claude-sonnet-5-5", name: "Claude Sonnet 5.5"),
         Model(id: "claude-haiku-5-5", name: "Claude Haiku 5.5"),
     ]
     nonisolated static let defaultModelID = "claude-sonnet-5-5"
+
+    /// The default model, or the newest of its family once Anthropic no longer lists it.
+    var preferredModelID: String {
+        if models.contains(where: { $0.id == Self.defaultModelID }) { return Self.defaultModelID }
+        return ServiceCatalog.suggestion(for: Self.defaultModelID, in: models.map(\.id)) ?? Self.defaultModelID
+    }
 
     private(set) var models: [Model] = ClaudeAccount.builtIn
     private(set) var revision = 0
@@ -96,10 +104,11 @@ final class ClaudeAccount {
         if ModelManager.shared.selection.hasPrefix("claude:") { ModelManager.shared.selection = "" }
     }
 
-    /// Asks Anthropic which models the key can use (no book text is sent).
+    /// Asks Anthropic which models the key can use (no book text is sent). `ServiceCatalogs`
+    /// runs it once a day and on Refresh.
     func refreshModels() async throws {
         guard let key = apiKey else { throw ClaudeError.notSetUp }
-        var request = URLRequest(url: Self.host.appending(path: "v1/models").appending(queryItems: [URLQueryItem(name: "limit", value: "100")]))
+        var request = URLRequest(url: Self.host.appending(path: "v1/models").appending(queryItems: [URLQueryItem(name: "limit", value: "1000")]))
         Self.headers(&request, key: key)
         let (data, response) = try await session.data(for: request)
         try Self.throwIfFailed(response, data)
@@ -155,7 +164,8 @@ enum ClaudeError: LocalizedError {
 
 /// One Claude model answering the AI features' prompts. Grammars are local-model only and
 /// ignored here; replies go through the same parsers.
-nonisolated final class ClaudeTextModel: TextModel, @unchecked Sendable {
+nonisolated final class ClaudeTextModel: CloudTextModel, @unchecked Sendable {
+    var service: CloudTextService { .claude }
     let modelID: String
     let displayName: String
     /// Claude takes far more than a local model; bigger passages give it more context.

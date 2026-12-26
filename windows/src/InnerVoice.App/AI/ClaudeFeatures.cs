@@ -59,11 +59,6 @@ public sealed partial class AIRunner
         _ => "each unfinished term in the pronunciation guide, with the sentence it first appears in",
     };
 
-    /// The Claude model the Claude-only features use: the chosen model when it's Claude,
-    /// otherwise the default (Sonnet).
-    public static string FeatureModelID =>
-        ModelManager.Shared.SelectionIsClaude ? ModelManager.Shared.Selection[Claude.SelectionPrefix.Length..] : Claude.DefaultModelID;
-
     sealed record Request(List<ChatMessage> Messages, int MaxTokens, Dictionary<string, Guid> Labels, Guid? ChapterID);
 
     List<Request> Requests(ClaudeJob job) => job switch
@@ -103,13 +98,15 @@ public sealed partial class AIRunner
         Proposals = null;
         var reqs = Requests(job);
         if (reqs.Count == 0) { Finished = NothingToSend(job); Changed?.Invoke(); return; }
+        if (CloudText.FeatureModel is not { } cloud) { Failure = "Set up a cloud model in Settings › AI first."; Changed?.Invoke(); return; }
+        var service = cloud.Service.Title();
         var title = Title(job);
-        Set(new Status(Job.Claude, 0, $"{title} with Claude…"));
+        Set(new Status(Job.Claude, 0, $"{title} with {service}…"));
         cts = new CancellationTokenSource();
         var ct = cts.Token;
         try
         {
-            var model = ClaudeAccount.Shared.Model(FeatureModelID, document.Project.Settings.CloudTextAllowed is not null, document.Project.UsageKey());
+            var model = CloudText.Account(cloud.Service).TextModel(cloud.ModelID, document.Project.Settings.TextAllowed(cloud.Service) is not null, document.Project.UsageKey());
             var fixes = new List<CleanupFix>();
             var recaps = new List<RecapProposal>();
             var hints = new List<DeliveryProposal>();
@@ -122,7 +119,7 @@ public sealed partial class AIRunner
                 Set(Current! with { Progress = (double)n / reqs.Count, Message = $"{title} with {model.DisplayName} ({n + 1} of {reqs.Count})…" });
                 string text;
                 try { text = await model.Complete(req.Messages, null, req.MaxTokens, ct: ct); }
-                catch (ClaudeException e) when (e.Message == ClaudeException.Refused) { refused++; continue; }
+                catch (Exception e) when (CloudTextException.IsRefusal(e)) { refused++; continue; }
                 ct.ThrowIfCancellationRequested();
                 var p = document.Project;
                 if (job == ClaudeJob.Cleanup)
@@ -149,25 +146,25 @@ public sealed partial class AIRunner
             }
             var proposals = new ClaudeProposals(job, fixes, recaps, model.DisplayName) { Hints = hints, Spellings = spellings };
             int skipped = refused + unreadable;
-            var note = skipped == 0 ? "" : $" Claude didn't answer for {skipped} of {reqs.Count} " + (skipped == 1 ? "passage." : "passages.");
+            var note = skipped == 0 ? "" : $" {service} didn't answer for {skipped} of {reqs.Count} " + (skipped == 1 ? "passage." : "passages.");
             int c = proposals.Count;
             if (c == 0)
                 Finished = job switch
                 {
-                    ClaudeJob.Cleanup => "Claude found no import problems to fix.",
-                    ClaudeJob.Recaps => "Claude wrote no recaps.",
-                    ClaudeJob.Delivery => "Claude found no lines that need more than their tone.",
-                    _ => "Claude had no spellings to suggest.",
+                    ClaudeJob.Cleanup => $"{service} found no import problems to fix.",
+                    ClaudeJob.Recaps => $"{service} wrote no recaps.",
+                    ClaudeJob.Delivery => $"{service} found no lines that need more than their tone.",
+                    _ => $"{service} had no spellings to suggest.",
                 } + note;
             else if (job == ClaudeJob.Spellings || document.Project.Settings.ReviewsCloudAI)
             {
                 Proposals = proposals;
                 Finished = job switch
                 {
-                    ClaudeJob.Cleanup => $"Claude proposed {c:N0} " + (c == 1 ? "fix" : "fixes") + " to review.",
-                    ClaudeJob.Recaps => $"Claude wrote {c:N0} " + (c == 1 ? "recap" : "recaps") + " to review.",
-                    ClaudeJob.Delivery => $"Claude suggested {c:N0} delivery " + (c == 1 ? "hint" : "hints") + " to review.",
-                    _ => $"Claude suggested {c:N0} " + (c == 1 ? "spelling" : "spellings") + " to confirm.",
+                    ClaudeJob.Cleanup => $"{service} proposed {c:N0} " + (c == 1 ? "fix" : "fixes") + " to review.",
+                    ClaudeJob.Recaps => $"{service} wrote {c:N0} " + (c == 1 ? "recap" : "recaps") + " to review.",
+                    ClaudeJob.Delivery => $"{service} suggested {c:N0} delivery " + (c == 1 ? "hint" : "hints") + " to review.",
+                    _ => $"{service} suggested {c:N0} " + (c == 1 ? "spelling" : "spellings") + " to confirm.",
                 } + note;
             }
             else

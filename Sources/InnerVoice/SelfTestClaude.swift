@@ -40,6 +40,10 @@ extension SelfTest {
 
         // Set up, but the book hasn't said yes (test runs never ask): nothing is sent.
         account.save(key: "test-key", consent: true)
+        await ServiceCatalogs.shared.refresh(.claude)
+        check("refreshing Claude's models adds a new one without an update, and sends no book text",
+              account.models.map(\.id) == ["claude-opus-9", "claude-sonnet-5-5"] && ServiceCatalogs.shared.failures[.claude] == nil && FakeClaude.requests.isEmpty,
+              ServiceCatalogs.shared.failures[.claude] ?? "")
         await run(.cleanup)
         check("without the book's permission, nothing is sent to Claude", FakeClaude.requests.isEmpty && claude.pending == nil)
         do {
@@ -49,7 +53,7 @@ extension SelfTest {
             if case .bookNotAllowed? = error as? ClaudeError { check("ClaudeTextModel refuses a book that hasn't allowed Claude", true) } else { check("ClaudeTextModel refuses a book that hasn't allowed Claude", false, error.localizedDescription) }
         }
 
-        doc.setCloudTextAllowed(true, undoManager: undo)
+        doc.setCloudTextAllowed(.claude, true, undoManager: undo)
 
         // Clean Up Text: plant a scanning mistake in a paragraph with a line the narrator assigned.
         guard let target = doc.project.chapters.flatMap(\.paragraphs).first(where: { p in
@@ -77,7 +81,7 @@ extension SelfTest {
         await run(.cleanup)
         let body = FakeClaude.requests.first ?? [:]
         check("Clean Up Text sends the book to Claude, a passage at a time, with the API version and no temperature",
-              FakeClaude.requests.count >= 1 && body["model"] as? String == ClaudeAsk.featureModelID && body["temperature"] == nil
+              FakeClaude.requests.count >= 1 && body["model"] as? String == CloudText.featureModel?.modelID && body["temperature"] == nil
               && FakeClaude.versions.allSatisfy { $0 == ClaudeAccount.apiVersion }, "\(FakeClaude.requests.count) requests")
         var fixes: [CleanupFix] = []
         if case .cleanup(let f)? = claude.pending?.proposals { fixes = f }
@@ -191,7 +195,7 @@ extension SelfTest {
         check("a refused passage is skipped, and the result says so", claude.failure == nil && claude.finished?.contains("didn’t answer") == true, claude.finished ?? claude.failure ?? "")
 
         // The book's permission taken back: nothing more is sent.
-        doc.setCloudTextAllowed(false, undoManager: undo)
+        doc.setCloudTextAllowed(.claude, false, undoManager: undo)
         let sentBefore = FakeClaude.requests.count
         await run(.recaps)
         check("after Stop Sending This Book to Claude, nothing more is sent", FakeClaude.requests.count == sentBefore)
@@ -226,6 +230,13 @@ nonisolated final class FakeClaude: URLProtocol, @unchecked Sendable {
             var buf = [UInt8](repeating: 0, count: 65536)
             while stream.hasBytesAvailable { let n = stream.read(&buf, maxLength: buf.count); if n <= 0 { break }; data.append(buf, count: n) }
             stream.close()
+        }
+        if url.path == "/v1/models" {
+            let list = #"{"data":[{"type":"model","id":"claude-opus-9","display_name":"Claude Opus 9"},{"type":"model","id":"claude-sonnet-5-5","display_name":"Claude Sonnet 5.5"}],"has_more":false}"#
+            client?.urlProtocol(self, didReceive: HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocol(self, didLoad: Data(list.utf8))
+            client?.urlProtocolDidFinishLoading(self)
+            return
         }
         let body = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
         Self.requests.append(body)

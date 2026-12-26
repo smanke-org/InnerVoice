@@ -10,7 +10,7 @@ using InnerVoice.Core;
 
 namespace InnerVoice.App.Windows;
 
-/// After Tag Speakers with Claude: every line it gave a new speaker, checked to keep.
+/// After Tag Speakers with a cloud model: every line it gave a new speaker, checked to keep.
 /// Unchecked lines go back to how they were, in one Undo step. Keep All changes nothing.
 /// The Mac's AIReviewSheet (speakers only: Windows has no tones).
 public sealed class AIReviewWindow : Window
@@ -32,7 +32,7 @@ public sealed class AIReviewWindow : Window
     {
         this.document = document;
         this.review = review;
-        Title = "Review Claude's Changes";
+        Title = "Review AI Changes";
         Width = 680;
         Height = 560;
         MinWidth = 520;
@@ -90,7 +90,7 @@ public sealed class AIReviewWindow : Window
         buttons.Children.Add(right);
         buttons.Children.Add(new Border { Child = toggleAll, HorizontalAlignment = HorizontalAlignment.Left });
 
-        var header = Ui.Row(Look.Sm, Ui.Title("Review Claude's Changes"), SettingsWindow.CloudBadge());
+        var header = Ui.Row(Look.Sm, Ui.Title("Review AI Changes"), SettingsWindow.CloudBadge());
         var intro = Ui.Text($"{review.Model} changed {review.Items.Count:N0} lines. Uncheck any you don't want, and they go back to how they were. Lines you assigned yourself were not touched.",
                             13, brush: Look.Brush(Look.SecondaryInk), wrap: TextWrapping.Wrap);
         search.TextChanged += (_, _) => ApplySearch();
@@ -153,7 +153,7 @@ public sealed class AIReviewWindow : Window
         if (undone.Count > 0)
         {
             var ids = undone.ToHashSet();
-            document.Change("Undo Claude's Changes", p => AIReview.Undo(ids, review.Before, review.AddedCharacters, p));
+            document.Change("Undo AI Changes", p => AIReview.Undo(ids, review.Before, review.AddedCharacters, p));
         }
         Close();
     }

@@ -6,10 +6,11 @@ using InnerVoice.Core.AI;
 
 namespace InnerVoice.Core;
 
-public enum CloudService { Claude, Elevenlabs, Google, Speechify }
+public enum CloudService { Claude, Elevenlabs, Google, Speechify, Openai, GeminiText }
 
 /// What the cloud services used, per day, book and model: numbers only, never book text.
-/// JSON names match the Mac's (camelCase; service "claude" / "elevenlabs" / "google" / "speechify").
+/// JSON names match the Mac's (camelCase; service "claude" / "elevenlabs" / "google" / "speechify" /
+/// "openai" / "geminiText"; "google" is Gemini TTS).
 public sealed record CloudUsageRecord
 {
     /// "yyyy-MM-dd" in this PC's time zone.
@@ -53,9 +54,9 @@ public sealed record CloudUsageRecord
                 if (GeminiTTS.ModelFrom(Model) is not { } m) return null;
                 return (AudioSeconds ?? 0) * m.DollarsPerSecond() + InputTokens * 0.5 / 1_000_000;
             }
-            if (Service != CloudService.Claude || ClaudePricing.Price(Model) is not { } p) return null;
-            double input = InputTokens + CacheReadTokens * 0.1 + CacheWriteTokens * 1.25;
-            return (input * p.Input + OutputTokens * p.Output) / 1_000_000;
+            if (!Service.IsText() || TextPricing.Price(Model) is not { } p) return null;
+            double cached = TextPricing.CachedPrice(Model) ?? p.Input;
+            return (InputTokens * p.Input + CacheReadTokens * cached + CacheWriteTokens * 1.25 * p.Input + OutputTokens * p.Output) / 1_000_000;
         }
     }
 
@@ -91,6 +92,9 @@ public sealed record CloudUsageRecord
 
 public static class CloudUsage
 {
+    /// The AI models that read text, counted in tokens.
+    public static bool IsText(this CloudService s) => s is CloudService.Claude or CloudService.Openai or CloudService.GeminiText;
+
     /// Adds a request to the list, folding it into the same day, book and model.
     public static void Merge(CloudUsageRecord added, List<CloudUsageRecord> list)
     {

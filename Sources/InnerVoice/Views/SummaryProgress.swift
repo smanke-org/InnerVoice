@@ -144,7 +144,7 @@ struct ClaudeRunBar: View {
                         ProgressView(value: min(1, max(0, s.progress))).progressViewStyle(.linear)
                         HStack(spacing: Space.sm) {
                             Text(s.message).font(.callout.weight(.medium)).lineLimit(1)
-                            CloudBadge(service: "Anthropic")
+                            CloudBadge(service: claude.service.company)
                             Spacer(minLength: 0)
                             Text("\(Int((min(1, s.progress) * 100).rounded()))%").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                         }
@@ -152,7 +152,7 @@ struct ClaudeRunBar: View {
                     .frame(maxWidth: 520, alignment: .leading)
                     Spacer(minLength: 0)
                     Button("Stop") { claude.stop() }
-                        .help("Stop. Nothing is changed; what Claude found so far is dropped.")
+                        .help("Stop. Nothing is changed; what \(claude.service.title) found so far is dropped.")
                 }
                 .padding(Space.md)
                 .frame(maxWidth: .infinity)

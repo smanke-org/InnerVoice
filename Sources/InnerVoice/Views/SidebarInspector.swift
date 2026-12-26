@@ -257,7 +257,7 @@ struct ProjectInspector: View {
                     document.change("Delivery Hint", undoManager: undoManager) { DeliveryPrompt.set(new, for: [line.id], in: &$0) }
                 }))
                 .textFieldStyle(.roundedBorder)
-                .help("How ElevenLabs performs the line beyond its tone, sent as an audio tag (ElevenLabs only; other voices ignore it). Book › Claude › Suggest Delivery Hints fills these in.")
+                .help("How ElevenLabs performs the line beyond its tone, sent as an audio tag (ElevenLabs only; other voices ignore it). Book › Cloud AI › Suggest Delivery Hints fills these in.")
             }
             LabeledContent("Voice") {
                 HStack(spacing: Space.sm) {
@@ -346,8 +346,8 @@ struct ProjectInspector: View {
                 Text("Previously…").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                 Spacer()
                 if chapter.recapText != nil, chapter.recapEdited != true {
-                    Label("Claude", systemImage: "sparkles").font(.caption2).foregroundStyle(.secondary)
-                        .help("Written by Claude (Book › Claude › Write Chapter Recaps). Edit it, and it’s yours.")
+                    Label("Cloud AI", systemImage: "sparkles").font(.caption2).foregroundStyle(.secondary)
+                        .help("Written by a cloud AI model (Book › Cloud AI › Write Chapter Recaps). Edit it, and it’s yours.")
                 }
             }
             DraftTextField("A short recap of the story so far", text: Binding(get: { chapter.recap ?? "" }, set: { new in

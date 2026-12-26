@@ -40,7 +40,7 @@ public sealed partial class ProjectWindow : Window
         Icon = Look.WindowIcon;
         UpdateTitle();
 
-        var header = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto"), Margin = new Thickness(Look.Xl, Look.Md) };
+        var header = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto,Auto"), Margin = new Thickness(Look.Xl, Look.Md) };
         header.Children.Add(Ui.Column(0, Ui.Row(0, title, BookCountsButton()), subtitle));
         Grid.SetColumn(toolbarHost, 1);
         toolbarHost.VerticalAlignment = VerticalAlignment.Center;
@@ -48,6 +48,9 @@ public sealed partial class ProjectWindow : Window
         var usage = CloudUsageButton();
         Grid.SetColumn(usage, 2);
         header.Children.Add(usage);
+        var gear = SettingsButton();
+        Grid.SetColumn(gear, 3);
+        header.Children.Add(gear);
         var headerBorder = new Border { Child = header, BorderBrush = Look.Brush(Look.Separator), BorderThickness = new Thickness(0, 0, 0, 1) };
 
         var main = new DockPanel();
@@ -172,6 +175,31 @@ public sealed partial class ProjectWindow : Window
         page.Shown();
     }
 
+    Avalonia.Controls.Shapes.Path? gearIcon;
+
+    /// The gear at the top right of every page: opens Settings.
+    Button SettingsButton()
+    {
+        gearIcon = new Avalonia.Controls.Shapes.Path { Data = Geometry.Parse(GearShape()), Fill = Look.Brush(Look.Ink), Width = 16, Height = 16, Stretch = Stretch.Uniform };
+        var button = new Button { Content = gearIcon, Margin = new Thickness(Look.Sm, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, Name = "SettingsGear" };
+        ToolTip.SetTip(button, "Settings (Ctrl+,)");
+        Avalonia.Automation.AutomationProperties.SetName(button, "Settings");
+        button.Click += (_, _) => SettingsWindow.Show(this);
+        return button;
+    }
+
+    /// Eight teeth around a ring (even-odd, so the middle is a hole).
+    static string GearShape()
+    {
+        var sb = new System.Text.StringBuilder("F0 ");
+        for (int i = 0; i < 32; i++)
+        {
+            double r = i % 4 is 0 or 1 ? 10 : 7.6, a = (i * 11.25 - 5.6) * Math.PI / 180;
+            sb.Append(System.Globalization.CultureInfo.InvariantCulture, $"{(i == 0 ? "M" : "L")}{r * Math.Cos(a):0.00},{r * Math.Sin(a):0.00} ");
+        }
+        return sb.Append("Z M3.6,0 A3.6,3.6 0 1 1 -3.6,0 A3.6,3.6 0 1 1 3.6,0 Z").ToString();
+    }
+
     void RefreshChrome()
     {
         if (current is null) return;
@@ -179,6 +207,7 @@ public sealed partial class ProjectWindow : Window
         subtitle.Text = current.Subtitle;
         toolbarHost.Content = current.Toolbar;
         RefreshCloudUsageButton();
+        if (gearIcon is not null) gearIcon.Fill = Look.Brush(Look.Ink); // light or dark
         RefreshBookCounts();
         BuildSidebar();
         RefreshSteps();

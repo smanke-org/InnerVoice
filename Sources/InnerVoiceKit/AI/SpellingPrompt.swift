@@ -115,7 +115,7 @@ public enum SpellingPrompt {
             guard let i = p.pronunciations.firstIndex(where: { $0.id == s.pronunciationID }),
                   p.pronunciations[i].sayItAs.trimmingCharacters(in: .whitespaces).isEmpty else { continue }
             p.pronunciations[i].sayItAs = s.sayItAs
-            if p.pronunciations[i].notes.isEmpty, !s.note.isEmpty { p.pronunciations[i].notes = s.note + " (suggested by Claude)" }
+            if p.pronunciations[i].notes.isEmpty, !s.note.isEmpty { p.pronunciations[i].notes = s.note + " (suggested by AI)" }
             n += 1
         }
         return n

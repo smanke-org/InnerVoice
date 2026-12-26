@@ -15,6 +15,9 @@ namespace InnerVoice.App.Windows;
 public sealed partial class SettingsWindow : Window
 {
     static SettingsWindow? shown;
+    public static bool IsShown => shown is not null;
+    /// Checks: closes the window.
+    public static void CloseShown() => shown?.Close();
     readonly TabControl tabs = new();
 
     public static SettingsWindow Show(Window? owner, string tab = "General")
@@ -43,7 +46,7 @@ public sealed partial class SettingsWindow : Window
         Build();
         ModelManager.Shared.Changed += Build;
         AppSettings.Changed += Build;
-        ClaudeAccount.Shared.Changed += Build;
+        foreach (var s in CloudTextServices.All) CloudText.Account(s).Changed += Build;
         Speech.ElevenLabsEngine.Shared.Changed += Build;
         Speech.GeminiVoices.Shared.Changed += Build;
         Speech.SpeechifyVoices.Shared.Changed += Build;
@@ -52,7 +55,7 @@ public sealed partial class SettingsWindow : Window
         Speech.ServiceCatalogs.Shared.Changed += Build;
         Closed += (_, _) =>
         {
-            ModelManager.Shared.Changed -= Build; AppSettings.Changed -= Build; ClaudeAccount.Shared.Changed -= Build;
+            ModelManager.Shared.Changed -= Build; AppSettings.Changed -= Build; foreach (var s in CloudTextServices.All) CloudText.Account(s).Changed -= Build;
             Speech.ElevenLabsEngine.Shared.Changed -= Build; Speech.GeminiVoices.Shared.Changed -= Build; Speech.SpeechifyVoices.Shared.Changed -= Build; Speech.VoiceStudioVoices.Shared.Changed -= Build;
             Speech.VoiceModels.Shared.Changed -= Build; Speech.ServiceCatalogs.Shared.Changed -= Build;
         };
@@ -186,14 +189,14 @@ public sealed partial class SettingsWindow : Window
         var mm = ModelManager.Shared;
         var hw = mm.Hardware;
         var pane = Pane();
-        pane.Children.Add(Ui.Text("The model reads the book to find who speaks each line and what the book says about each character. The downloaded models run on this PC: with them your manuscript never leaves it, and the download is the only time InnerVoice goes online for the AI. Claude runs in the cloud, and each book asks before anything is sent.", 13, wrap: TextWrapping.Wrap));
+        pane.Children.Add(Ui.Text("The model reads the book to find who speaks each line and what the book says about each character. The downloaded models run on this PC: with them your manuscript never leaves it, and the download is the only time InnerVoice goes online for the AI. Claude, ChatGPT and Gemini run in the cloud, and each book asks before anything is sent.", 13, wrap: TextWrapping.Wrap));
         pane.Children.Add(Ui.Caption(hw.HasGpu
             ? $"This PC: {hw.MemoryGB} GB of memory and a graphics card ({hw.GpuName}) with {hw.GpuGB:0} GB. Models that fit the card run fastest."
             : $"This PC: {hw.MemoryGB} GB of memory and no graphics card the AI can use, so models run on the processor. Smaller models finish much sooner.", TextWrapping.Wrap));
         if (!LlamaLibrary.IsAvailable)
             pane.Children.Add(Ui.Text("The AI engine is missing from this copy of InnerVoice. Reinstall InnerVoice to use Tag Speakers and Build Summaries.", 13, brush: Look.Brush(Look.Attention), wrap: TextWrapping.Wrap));
         foreach (var m in ModelCatalog.All.OrderBy(m => m.Bytes)) pane.Children.Add(ModelRow(m, hw));
-        pane.Children.Add(ClaudeRow());
+        foreach (var service in CloudTextServices.All) pane.Children.Add(CloudModelRow(service));
         var other = Ui.Row(Look.Sm,
             Ui.Button("Use a GGUF File…", async () =>
             {
@@ -228,6 +231,7 @@ public sealed partial class SettingsWindow : Window
             _ => Look.Attention,
         };
         var title = Ui.Row(Look.Sm, Ui.Text(m.Name, 14, FontWeight.SemiBold), Ui.Pill(advice.Title, color), Ui.Caption($"{m.SizeDescription} · {m.License}"));
+        if (m.FromChina) title.Children.Add(LocalOriginBadge());
         if (chosen) title.Children.Add(Ui.Pill("In use", Look.Gray));
         var col = Ui.Column(Look.Xs, title, Ui.Text(m.Blurb, 12, wrap: TextWrapping.Wrap), Ui.Caption(advice.Note, TextWrapping.Wrap));
         var actions = Ui.Row(Look.Sm);

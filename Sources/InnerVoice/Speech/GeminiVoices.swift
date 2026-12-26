@@ -114,9 +114,18 @@ final class GeminiVoices {
         revision += 1
     }
 
-    /// Forgets the key and the yes. Books keep their permission, but nothing is sent until
-    /// Gemini TTS is set up again.
-    func disconnect() { save(key: "", consent: false) }
+    /// Forgets the yes, and the key unless Gemini's text models still use it. Books keep
+    /// their permission, but nothing is sent until Gemini TTS is set up again.
+    func disconnect() { save(key: KeyedTextAccount.gemini.consented == nil ? "" : (apiKey ?? ""), consent: false) }
+
+    /// The key alone: Gemini's text models (Settings › AI) share it, with their own yes.
+    func saveKey(_ key: String) {
+        if SystemHooks.isTestRun { testKey = key.isEmpty ? nil : key } else {
+            if key.isEmpty { Keychain.delete(account: Self.keychainAccount) } else { Keychain.write(key, account: Self.keychainAccount) }
+            cachedKey = .some(key.isEmpty ? nil : key)
+        }
+        revision += 1
+    }
 
     /// Checks a key by listing the voices (sends no text from the book).
     func check(key: String) async throws {

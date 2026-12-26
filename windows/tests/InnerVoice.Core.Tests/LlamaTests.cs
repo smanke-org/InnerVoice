@@ -5,7 +5,7 @@ namespace InnerVoice.Core.Tests;
 
 public class LlamaTests
 {
-    /// Sizes and offsets from clang against b11205's llama.h (64-bit; the same on Windows x64/ARM64).
+    /// Sizes and offsets from clang against b13723's llama.h (64-bit; the same on Windows x64/ARM64).
     [Fact]
     public void StructLayoutsMatchLlamaH()
     {
@@ -15,16 +15,18 @@ public class LlamaTests
         Assert.Equal(40, (int)Marshal.OffsetOf<LlamaModelParams>(nameof(LlamaModelParams.TensorSplit)));
         Assert.Equal(64, (int)Marshal.OffsetOf<LlamaModelParams>(nameof(LlamaModelParams.KvOverrides)));
         Assert.Equal(72, (int)Marshal.OffsetOf<LlamaModelParams>(nameof(LlamaModelParams.VocabOnly)));
-        Assert.Equal(160, Marshal.SizeOf<LlamaContextParams>());
+        Assert.Equal(184, Marshal.SizeOf<LlamaContextParams>());
         Assert.Equal(28, (int)Marshal.OffsetOf<LlamaContextParams>(nameof(LlamaContextParams.NThreads)));
         Assert.Equal(56, (int)Marshal.OffsetOf<LlamaContextParams>(nameof(LlamaContextParams.RopeFreqBase)));
         Assert.Equal(88, (int)Marshal.OffsetOf<LlamaContextParams>(nameof(LlamaContextParams.CbEval)));
         Assert.Equal(104, (int)Marshal.OffsetOf<LlamaContextParams>(nameof(LlamaContextParams.TypeK)));
-        Assert.Equal(112, (int)Marshal.OffsetOf<LlamaContextParams>(nameof(LlamaContextParams.AbortCallback)));
-        Assert.Equal(128, (int)Marshal.OffsetOf<LlamaContextParams>(nameof(LlamaContextParams.Embeddings)));
-        Assert.Equal(132, (int)Marshal.OffsetOf<LlamaContextParams>(nameof(LlamaContextParams.SwaFull)));
-        Assert.Equal(136, (int)Marshal.OffsetOf<LlamaContextParams>(nameof(LlamaContextParams.Samplers)));
-        Assert.Equal(152, (int)Marshal.OffsetOf<LlamaContextParams>(nameof(LlamaContextParams.CtxOther)));
+        Assert.Equal(112, (int)Marshal.OffsetOf<LlamaContextParams>(nameof(LlamaContextParams.MoeCacheSize)));
+        Assert.Equal(128, (int)Marshal.OffsetOf<LlamaContextParams>(nameof(LlamaContextParams.KvOffloadDir)));
+        Assert.Equal(136, (int)Marshal.OffsetOf<LlamaContextParams>(nameof(LlamaContextParams.AbortCallback)));
+        Assert.Equal(152, (int)Marshal.OffsetOf<LlamaContextParams>(nameof(LlamaContextParams.Embeddings)));
+        Assert.Equal(156, (int)Marshal.OffsetOf<LlamaContextParams>(nameof(LlamaContextParams.SwaFull)));
+        Assert.Equal(160, (int)Marshal.OffsetOf<LlamaContextParams>(nameof(LlamaContextParams.Samplers)));
+        Assert.Equal(176, (int)Marshal.OffsetOf<LlamaContextParams>(nameof(LlamaContextParams.CtxOther)));
         Assert.Equal(56, Marshal.SizeOf<LlamaBatch>());
         Assert.Equal(1, Marshal.SizeOf<LlamaSamplerChainParams>());
     }

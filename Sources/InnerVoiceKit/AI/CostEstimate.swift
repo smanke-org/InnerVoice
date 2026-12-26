@@ -11,16 +11,51 @@ public struct ClaudePrice: Hashable, Sendable {
 }
 
 public enum ClaudePricing {
-    /// Anthropic's list prices for the built-in models. A model that isn't listed (new ones
-    /// come from the Models API) shows tokens only.
+    /// Anthropic's list prices (checked 2026-12-26). The Models API lists new models but not
+    /// their prices, so a newer model than these is estimated from its family (`assumed`).
     public static let perMillion: [String: ClaudePrice] = [
         "claude-fable-5-2": ClaudePrice(input: 8, output: 40),
+        "claude-fable-5-1": ClaudePrice(input: 10, output: 50),
+        "claude-fable-5": ClaudePrice(input: 10, output: 50),
+        "claude-opus-5-6": ClaudePrice(input: 4, output: 20),
         "claude-opus-5-5": ClaudePrice(input: 4, output: 20),
+        "claude-opus-5": ClaudePrice(input: 5, output: 25),
+        "claude-opus-4-8": ClaudePrice(input: 5, output: 25),
+        "claude-opus-4-7": ClaudePrice(input: 5, output: 25),
+        "claude-opus-4-6": ClaudePrice(input: 5, output: 25),
+        "claude-sonnet-5-6": ClaudePrice(input: 2, output: 10),
         "claude-sonnet-5-5": ClaudePrice(input: 2, output: 10),
+        "claude-sonnet-5": ClaudePrice(input: 2, output: 10),
+        "claude-sonnet-4-6": ClaudePrice(input: 3, output: 15),
         "claude-haiku-5-5": ClaudePrice(input: 0.10, output: 0.50),
+        "claude-haiku-4-5": ClaudePrice(input: 1, output: 5),
     ]
 
-    public static func price(for modelID: String) -> ClaudePrice? { perMillion[modelID] }
+    /// The list price; an ID's release date ("-20251001") doesn't matter.
+    public static func price(for modelID: String) -> ClaudePrice? { perMillion[undated(modelID)] }
+
+    /// For a model newer than any listed: the newest listed model of its family, whose price
+    /// estimates use until this list has the real one. nil for listed, older and unknown models.
+    public static func assumed(for modelID: String) -> (modelID: String, price: ClaudePrice)? {
+        guard price(for: modelID) == nil, let family = family(of: modelID),
+              let newest = perMillion.filter({ Self.family(of: $0.key) == family })
+                  .max(by: { version($0.key).lexicographicallyPrecedes(version($1.key)) }),
+              version(newest.key).lexicographicallyPrecedes(version(modelID)) else { return nil }
+        return (newest.key, newest.value)
+    }
+
+    /// "opus" for "claude-opus-5-6"; nil for anything not named that way.
+    public static func family(of modelID: String) -> String? {
+        let parts = modelID.split(separator: "-")
+        guard parts.count >= 3, parts[0] == "claude", parts[1].allSatisfy(\.isLetter), Int(parts[2]) != nil else { return nil }
+        return String(parts[1])
+    }
+
+    static func version(_ modelID: String) -> [Int] { undated(modelID).split(separator: "-").compactMap { Int($0) } }
+
+    static func undated(_ modelID: String) -> String {
+        modelID.replacingOccurrences(of: #"-\d{8}$"#, with: "", options: .regularExpression)
+    }
 }
 
 /// A rough count of what a Claude run sends and gets back, worked out on the Mac from the
@@ -42,7 +77,7 @@ public struct CostEstimate: Hashable, Sendable {
 
     /// nil for a model without a known price.
     public func dollars(modelID: String) -> Double? {
-        guard let p = ClaudePricing.price(for: modelID) else { return nil }
+        guard let p = TextPricing.price(for: modelID) ?? TextPricing.assumed(for: modelID)?.price else { return nil }
         return Double(inputTokens) / 1_000_000 * p.input + Double(outputTokens) / 1_000_000 * p.output
     }
 
@@ -59,10 +94,14 @@ public struct CostEstimate: Hashable, Sendable {
     /// This is an estimate; your bill may differ."
     public func sentence(modelID: String) -> String {
         let tokens = Self.roundTokens(totalTokens).formatted()
-        if ClaudePricing.price(for: modelID) != nil {
+        let place = (CloudTextService.owner(of: modelID) ?? .claude).pricePlace
+        if TextPricing.price(for: modelID) != nil {
             return "Estimated cost: \(phrase(modelID: modelID)) (about \(tokens) tokens). This is an estimate made on your Mac; your bill may differ."
         }
-        return "Estimated size: about \(tokens) tokens. InnerVoice doesn’t know this model’s price; check it in the Claude Console. This is an estimate; your bill may differ."
+        if let assumed = TextPricing.assumed(for: modelID) {
+            return "Estimated cost: \(phrase(modelID: modelID)) (about \(tokens) tokens), using the price of \(assumed.modelID) because InnerVoice doesn’t know this newer model’s price yet; check it \(place). This is an estimate; your bill may differ."
+        }
+        return "Estimated size: about \(tokens) tokens. InnerVoice doesn’t know this model’s price; check it \(place). This is an estimate; your bill may differ."
     }
 
     static func money(_ d: Double) -> String {

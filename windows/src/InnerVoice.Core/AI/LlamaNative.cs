@@ -1,8 +1,8 @@
-// A thin binding to the llama.cpp C API, pinned to build b11205 (the same build as the Mac
-// app's Frameworks/llama.xcframework). Struct layouts match b11205's llama.h exactly; the
+// A thin binding to the llama.cpp C API, pinned to build b13723 (the same build as the Mac
+// app's Frameworks/llama.xcframework). Struct layouts match b13723's llama.h exactly; the
 // tests check their sizes and offsets against numbers taken from the C compiler.
 //
-// Windows: llama.dll, ggml*.dll next to the app (from the official b11205 Windows release).
+// Windows: llama.dll, ggml*.dll next to the app (from the official b13723 Windows release).
 // macOS (development): the Mac app's llama.framework, found by `LlamaLibrary.Resolve`.
 
 using System.Reflection;
@@ -56,11 +56,13 @@ public struct LlamaContextParams
     public float YarnBetaFast;
     public float YarnBetaSlow;
     public uint YarnOrigCtx;
-    public float DefragThold;
     public nint CbEval;
     public nint CbEvalUserData;
     public int TypeK;
     public int TypeV;
+    public nuint MoeCacheSize;
+    public float MoeCacheCpuShare;
+    public nint KvOffloadDir;
     public nint AbortCallback;
     public nint AbortCallbackData;
     public byte Embeddings;

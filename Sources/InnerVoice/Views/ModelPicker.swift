@@ -17,7 +17,7 @@ struct ModelPicker: View {
                     .foregroundStyle(.tint)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("This Mac has \(mem) GB of memory.").font(.headline)
-                    Text("With these models your manuscript never leaves this Mac. Only the model itself is downloaded, once, from Hugging Face. Claude is different: it runs in the cloud, and each book asks first.")
+                    Text("With these models your manuscript never leaves this Mac. Only the model itself is downloaded, once, from Hugging Face. Claude, ChatGPT and Gemini are different: they run in the cloud, and each book asks first.")
                         .font(.callout)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -32,7 +32,8 @@ struct ModelPicker: View {
             VStack(spacing: Space.sm) {
                 ForEach(visible) { m in ModelRow(model: m, manager: manager) }
                 AppleModelRow(manager: manager)
-                ClaudeModelRow(manager: manager)
+                OMLXModelRow(manager: manager)
+                ForEach(CloudTextService.allCases) { CloudModelRow(manager: manager, service: $0) }
             }
             HStack {
                 if sorted.count != visible.count || showAll {
@@ -70,6 +71,7 @@ struct ModelRow: View {
             VStack(alignment: .leading, spacing: Space.xs) {
                 HStack(spacing: Space.sm) {
                     Text(model.name).font(.headline)
+                    if model.fromChina { LocalOriginBadge(about: "Qwen4 comes from Alibaba’s Qwen team in China. It runs entirely on this Mac from an open model file (Apache 2.0): your book’s text is never sent anywhere.") }
                     FitBadge(fit: advice.fit)
                     Spacer()
                     Text(model.sizeDescription).font(.caption.monospacedDigit()).foregroundStyle(.secondary)

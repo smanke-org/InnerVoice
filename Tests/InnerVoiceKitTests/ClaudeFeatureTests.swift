@@ -241,7 +241,7 @@ private func texts(_ p: Project) -> [String] {
     #expect(proposals?.count == 1 && proposals?.first?.sayItAs == "shiv-AWN")
     #expect(SpellingPrompt.apply(proposals ?? [], to: &p) == 1)
     #expect(p.pronunciations[0].sayItAs == "shiv-AWN" && !p.pronunciations[0].confirmed)
-    #expect(p.pronunciations[0].notes.contains("Claude"))
+    #expect(p.pronunciations[0].notes.contains("suggested by AI"))
     // Filled in meanwhile: kept.
     #expect(SpellingPrompt.apply([SpellingProposal(pronunciationID: p.pronunciations[1].id, term: "Dunmore", sayItAs: "DUN-mor")], to: &p) == 0)
     #expect(p.pronunciations[1].sayItAs == "dun-MORE")
@@ -298,4 +298,24 @@ private func texts(_ p: Project) -> [String] {
     #expect(m[0].range == TextSpan(location: 6, length: 3))
     #expect(TextSearch.matches(of: "ada's", in: p).count == 1)
     #expect(TextSearch.matches(of: "  ", in: p).isEmpty)
+}
+
+@Test func newerClaudeModelsUseTheirFamilysPriceAndSaySo() {
+    let e = CostEstimate(inputTokens: 1_000_000, outputTokens: 100_000)
+    #expect(e.dollars(modelID: "claude-opus-5-6") == 6.0)
+    #expect(ClaudePricing.assumed(for: "claude-opus-5-6") == nil)
+    #expect(ClaudePricing.price(for: "claude-haiku-4-5-20251001")?.input == 1)
+    for id in ["claude-opus-5-7", "claude-opus-6", "claude-opus-6-20270301"] {
+        #expect(ClaudePricing.price(for: id) == nil)
+        #expect(ClaudePricing.assumed(for: id)?.modelID == "claude-opus-5-6")
+        #expect(e.sentence(modelID: id).contains("claude-opus-5-6"))
+    }
+    #expect(ClaudePricing.assumed(for: "claude-opus-4-1-20250805") == nil) // older: tokens only
+    #expect(ClaudePricing.assumed(for: "claude-future-9") == nil)
+}
+
+@Test func aRetiredClaudeModelSuggestsItsOwnFamily() {
+    let models = ["claude-fable-6", "claude-opus-6", "claude-sonnet-6", "claude-haiku-6"]
+    #expect(ServiceCatalog.suggestion(for: "claude-sonnet-5-5", in: models) == "claude-sonnet-6")
+    #expect(ServiceCatalog.suggestion(for: "claude-haiku-4-5-20251001", in: models) == "claude-haiku-6")
 }
