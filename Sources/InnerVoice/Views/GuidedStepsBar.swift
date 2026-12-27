@@ -22,6 +22,14 @@ struct GuidedStepsBar: View {
             next(steps)
                 .padding(.horizontal, Space.md)
                 .padding(.bottom, Space.sm)
+            // Until the AI has read the book (Tag Speakers is in the toolbar from the start), and
+            // again before Build Summaries, say so when the AI is in the cloud.
+            if document.project.lastTagged == nil || steps.current?.step == .characters,
+               let cloud = CloudTextService.parse(ModelManager.shared.selection) {
+                CloudTextWarning(service: cloud.service, model: ModelManager.shared.selectionName)
+                    .padding(.horizontal, Space.md)
+                    .padding(.bottom, Space.sm)
+            }
             Divider()
         }
         .frame(maxWidth: .infinity)
@@ -166,8 +174,12 @@ struct GuidedStepsBar: View {
                 return Card(symbol: "sparkles", title: "Tagging speakers…",
                             text: "Chapters fill with color as the AI finishes them. Keep reading while it works.", running: true)
             }
+            let selection = ModelManager.shared.selection
+            let cloud = CloudTextService.parse(selection) != nil
+            let local = !cloud && !selection.isEmpty
+            let ai = local ? "The AI on this Mac" : cloud ? ModelManager.shared.selectionName : "The AI model you choose"
             return Card(symbol: "sparkles", title: "Tag the speakers",
-                        text: "The AI on this Mac finds who says each of the \(p.lines.count.formatted()) lines. Lines it isn’t sure of turn red for you to check. Your manuscript stays on this Mac.",
+                        text: "\(ai) finds who says each of the \(p.lines.count.formatted()) lines. Lines it isn’t sure of turn red for you to check.\(local ? " Your manuscript stays on this Mac." : "")",
                         action: .init(title: "Tag Speakers", kind: .tag))
         case .review?:
             let n = p.linesNeedingYou
@@ -212,7 +224,7 @@ struct GuidedStepsBar: View {
     static func help(_ step: GuidedStep, document: InnerVoiceDocument) -> String {
         switch step {
         case .manuscript: "Delete what you won’t read aloud, then mark the manuscript ready"
-        case .speakers: "The on-device AI finds who says every line (⇧⌘T)"
+        case .speakers: "The AI finds who says every line (⇧⌘T)"
         case .review: "Confirm the lines the AI wasn’t sure of, and name new speakers"
         case .characters: "The AI reads the book again for how each character sounds (⇧⌘B)"
         case .voices: "Cast and audition a voice for every character"

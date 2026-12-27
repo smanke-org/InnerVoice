@@ -13,6 +13,11 @@ extension SelfTest {
         FakeVoiceStudio.reset()
         defer { vs.session = .shared }
 
+        // Every engine is in exactly one section, On This Mac or Cloud.
+        check("engine menus group VoiceStudio with the Mac's engines and the services as Cloud",
+              AIPlace.mac.holds(.voicestudio) && AIPlace.mac.holds(.apple) && AIPlace.mac.holds(.qwen)
+              && VoiceEngine.engines.filter(AIPlace.cloud.holds) == [.elevenlabs, .gemini, .speechify])
+
         // Off by default: not offered, nothing sent, not even a status check.
         check("VoiceStudio is off by default", !vs.isEnabled && !EngineSwitches.shared.isOn(.voicestudio)
               && !EngineSwitches.shared.choices.contains(.voicestudio) && VoiceCatalog.voices(for: .voicestudio).isEmpty)
@@ -29,6 +34,17 @@ extension SelfTest {
             check("Settings finds VoiceStudio running", false, "\(vs.status)")
         }
         check("VoiceStudio isn't offered until a model is set up", !EngineSwitches.shared.isOn(.voicestudio))
+        check("a VoiceStudio with no models is marked as not set up", vs.needsSetUp && !vs.usesWrongFolder)
+
+        // InnerVoice must not hand VoiceStudio its own model folder, and notices one that has it.
+        let handed = VoicePack.environmentForOtherApps["HF_HUB_CACHE"]
+        check("apps InnerVoice opens keep their own model folder", handed != nil && handed != VoicePack.hubCachePath, handed ?? "none")
+        FakeVoiceStudio.folder = VoicePack.hubCachePath
+        await vs.refresh()
+        check("a VoiceStudio using InnerVoice's folder is noticed", vs.usesWrongFolder)
+        FakeVoiceStudio.folder = nil
+        await vs.refresh()
+        check("a reopened VoiceStudio is fine again", !vs.usesWrongFolder)
 
         // Set Up: download Kokoro and choose it in VoiceStudio.
         do {
@@ -164,10 +180,12 @@ nonisolated final class FakeVoiceStudio: URLProtocol, @unchecked Sendable {
     nonisolated(unsafe) static var active: (String, String?) = ("omnivoice", "k2-fsa/OmniVoice")
     nonisolated(unsafe) static var refuseSelect = false
     nonisolated(unsafe) static var down = false
+    /// The model folder it reports.
+    nonisolated(unsafe) static var folder: String?
 
     static func reset() {
         requests = []; hosts = []; speech = []; installs = []; installed = []
-        active = ("omnivoice", "k2-fsa/OmniVoice"); refuseSelect = false; down = false
+        active = ("omnivoice", "k2-fsa/OmniVoice"); refuseSelect = false; down = false; folder = nil
     }
 
     override class func canInit(with request: URLRequest) -> Bool { request.url?.port == 3900 }
@@ -211,7 +229,7 @@ nonisolated final class FakeVoiceStudio: URLProtocol, @unchecked Sendable {
                 ["repo_id": $0.repo, "installed": Self.installed.contains($0.repo), "incomplete": false,
                  "license_info": ["license": "apache-2.0", "license_category": "permissive", "commercial_inference": "unknown"]]
             }
-            json(["models": models])
+            json(["models": models, "hf_cache_dir": Self.folder ?? "/tmp/hub"])
         case "/models/install":
             let repo = bodyJSON()["repo_id"] as? String ?? ""
             Self.installs.append(repo)

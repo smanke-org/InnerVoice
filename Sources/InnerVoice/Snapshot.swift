@@ -228,6 +228,23 @@ enum Snapshot {
                 }
                 document.tagging.debugStatus(nil, 0)
                 await shot("cast") { workspace.castPath = []; workspace.page = .cast }
+                if wants("tag-cloud") {
+                    // The cloud warning before Tag Speakers, with the steps and without (test runs
+                    // never save the model; the steps switch is put back).
+                    let keptModel = ModelManager.shared.selection, keptTagged = document.project.lastTagged
+                    let keptSteps = UserDefaults.standard.object(forKey: GuidedStepsBar.hiddenKey)
+                    document.change("Snapshot", undoManager: nil) { $0.lastTagged = nil }
+                    for (name, model) in [("cloud", CloudTextService.openai.selection("gpt-6.2-sol")), ("local", "apple")] {
+                        ModelManager.shared.selection = model
+                        for hidden in [false, true] {
+                            UserDefaults.standard.set(hidden, forKey: GuidedStepsBar.hiddenKey)
+                            await shot("tag-\(name)-\(hidden ? "banner" : "steps")", settle: 2.5) { workspace.page = .manuscript }
+                        }
+                    }
+                    UserDefaults.standard.set(keptSteps, forKey: GuidedStepsBar.hiddenKey)
+                    ModelManager.shared.selection = keptModel
+                    document.change("Snapshot", undoManager: nil) { $0.lastTagged = keptTagged }
+                }
                 if wants("color-picker"), let main = document.project.characters.first {
                   for tab in ColorPickerGrid.Tab.allCases {
                     ReadingStyle.store.set(tab.rawValue, forKey: "colors.tab")
@@ -483,7 +500,7 @@ enum Snapshot {
                         capture(w, "\(dir)/elevenlabs-setup-\(mode).png")
                         w.close()
                     }
-                    // Gemini TTS setup, and the new engine rows (Settings › Voices › Engines).
+                    // Gemini TTS setup, and the new engine rows (Settings › Voices).
                     for mode in ["light", "dark"] {
                         NSApp.appearance = NSAppearance(named: mode == "light" ? .aqua : .darkAqua)
                         let host = NSHostingController(rootView: GeminiSetupSheet(isPresented: .constant(true)))
@@ -585,6 +602,20 @@ enum Snapshot {
                         w.makeKeyAndOrderFront(nil)
                         try? await Task.sleep(for: .seconds(1.2))
                         capture(w, "\(dir)/voicestudio-setup-\(mode).png")
+                        w.close()
+                    }
+                    // Opened by 1.3.3 with InnerVoice's model folder: no models, and the way out.
+                    NSApp.appearance = NSAppearance(named: .aqua)
+                    FakeVoiceStudio.installed = []
+                    FakeVoiceStudio.folder = VoicePack.hubCachePath
+                    await studio.refresh()
+                    for (name, view) in [("voicestudio-setup-wrongfolder", AnyView(VoiceStudioSetupSheet(isPresented: .constant(true)))),
+                                         ("voicestudio-row-notsetup", AnyView(Form { Section("Engines") { VoiceStudioRow() } }.formStyle(.grouped).frame(width: 620, height: 170)))] {
+                        let w = NSWindow(contentViewController: NSHostingController(rootView: view))
+                        w.styleMask = [.titled]
+                        w.makeKeyAndOrderFront(nil)
+                        try? await Task.sleep(for: .seconds(1.2))
+                        capture(w, "\(dir)/\(name).png")
                         w.close()
                     }
                     studio.setEnabled(false)
@@ -755,10 +786,11 @@ enum Snapshot {
                         if let s = SettingsWindow.shared.window { capture(s, "\(dir)/settings-\(tab.rawValue)-\(mode).png") }
                     }
                 }
-                // The end of the AI tab: the cloud models and oMLX.
-                SettingsWindow.shared.show(tab: .ai)
+                // Further down the AI and Voices tabs: the local and cloud sections.
+                for tab in [SettingsTab.ai, .voices] {
+                SettingsWindow.shared.show(tab: tab)
                 try? await Task.sleep(for: .seconds(0.9))
-                if let w = SettingsWindow.shared.window {
+                guard let w = SettingsWindow.shared.window else { continue }
                     func scrollers(_ v: NSView) -> [NSScrollView] { (v as? NSScrollView).map { [$0] } ?? v.subviews.flatMap(scrollers) }
                     for sv in scrollers(w.contentView ?? NSView()) where (sv.documentView?.frame.height ?? 0) > sv.contentView.bounds.height + 1 {
                         for part in 1...3 {
@@ -766,7 +798,7 @@ enum Snapshot {
                             sv.contentView.scroll(to: NSPoint(x: 0, y: (sv.documentView!.isFlipped ? 1 : 0) * end * CGFloat(part) / 3))
                             sv.reflectScrolledClipView(sv.contentView)
                             try? await Task.sleep(for: .seconds(0.4))
-                            capture(w, "\(dir)/settings-ai-scrolled\(part)-dark.png")
+                            capture(w, "\(dir)/settings-\(tab.rawValue)-scrolled\(part)-dark.png")
                         }
                     }
                 }

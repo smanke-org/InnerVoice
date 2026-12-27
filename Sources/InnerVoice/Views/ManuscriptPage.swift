@@ -183,12 +183,21 @@ struct StatusBanners: View {
                     Button("Dismiss") { workspace.message = nil }
                 }
             } else if stepsHidden, document.project.lastTagged == nil, !document.project.lines.isEmpty {
+                let selection = ModelManager.shared.selection
+                if let cloud = CloudTextService.parse(selection) {
+                    CloudTextWarning(service: cloud.service, model: ModelManager.shared.selectionName)
+                        .padding(.horizontal, Space.md)
+                        .padding(.vertical, Space.sm)
+                        .background(.bar)
+                }
                 banner(symbol: "sparkles", tint: .accentColor) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("InnerVoice found \(document.project.lines.count.formatted()) lines in \(document.project.chapters.count) chapters.")
-                        Text("Tag Speakers uses the AI on this Mac to find who says each one. Your manuscript never leaves this Mac.")
-                            .font(.callout)
-                            .foregroundStyle(.secondary)
+                        if let note = TextPrivacy.tagNote(selection: selection) {
+                            Text(note)
+                                .font(.callout)
+                                .foregroundStyle(.secondary)
+                        }
                     }
                 } actions: {
                     Button("Tag Speakers") { TagCommand.run(document: document, workspace: workspace, undoManager: undoManager) }

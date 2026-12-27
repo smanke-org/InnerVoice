@@ -181,7 +181,7 @@ struct SettingsPane: View {
         switch tab {
         case .ai:
             if scrolls {
-                ScrollView { ModelPicker().padding(Space.xl) }
+                ScrollingModelPicker()
             } else {
                 ModelPicker().padding(Space.xl)
             }

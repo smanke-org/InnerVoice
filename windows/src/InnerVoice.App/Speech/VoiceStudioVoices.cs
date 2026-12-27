@@ -78,6 +78,8 @@ public sealed class VoiceStudioVoices : IVoiceEngine
 
     /// On, and at least one allowed model is ready in VoiceStudio (as last checked).
     public bool IsSetUp => IsEnabled && ReadyModels.Count > 0;
+    /// On, but no model is ready: the Voices menu says "Not Set Up" instead of leaving it out.
+    public bool NeedsSetUp => IsEnabled && !IsSetUp;
 
     /// Allowed models VoiceStudio had installed when last checked (kept between runs, so views
     /// never wait on the network).

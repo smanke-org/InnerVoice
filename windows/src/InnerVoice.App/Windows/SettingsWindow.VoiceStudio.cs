@@ -36,6 +36,8 @@ public sealed partial class SettingsWindow
             Ui.Text(studio.IsEnabled
                 ? "Voices from VoiceStudio, a free app you install separately. It runs on this PC: the text it speaks never leaves the PC. InnerVoice uses only its voices you’re allowed to sell audiobooks with."
                 : "Off. Turn on to use voices from VoiceStudio, a separate free app that runs speech models on this PC.", 12, wrap: TextWrapping.Wrap));
+        if (studio.NeedsSetUp)
+            col.Children.Add(Ui.Text("Not set up yet, so it has no voices to choose. Click Set Up…", 12, wrap: TextWrapping.Wrap));
         if (studio.IsEnabled)
             col.Children.Add(Ui.Row(Look.Sm, Ui.Button("Set Up…", () => _ = VoiceStudioSetupDialog().ShowDialog(this),
                 tip: "Connect to VoiceStudio and choose which of its voices to use")));

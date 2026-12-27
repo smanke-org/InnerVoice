@@ -391,3 +391,22 @@ public enum OMLX {
         return (json["error"] as? [String: Any])?["message"] as? String ?? json["detail"] as? String
     }
 }
+
+/// What the app says about where a book's text goes, from the chosen model. "Never leaves this
+/// Mac" is said only when a model on this Mac is chosen.
+public enum TextPrivacy {
+    /// Under "InnerVoice found … lines"; nil with a cloud model, which gets the warning instead.
+    public static func tagNote(selection: String) -> String? {
+        if CloudTextService.parse(selection) != nil { return nil }
+        if selection.isEmpty { return "Tag Speakers finds who says each one. It asks which AI model to use first." }
+        return "Tag Speakers uses the AI on this Mac to find who says each one. Your manuscript never leaves this Mac."
+    }
+
+    public static func cloudTitle(_ service: CloudTextService) -> String {
+        "You’re using a cloud AI: this book’s text goes to \(service.company)"
+    }
+
+    public static func cloudDetail(_ service: CloudTextService, model: String) -> String {
+        "\(model) doesn’t run on this Mac. Tag Speakers and Build Summaries send the manuscript to \(service.company), which charges for it. To keep the book on this Mac, choose a model that runs here."
+    }
+}

@@ -143,6 +143,13 @@ public class VoiceStudioAppTests
             Assert.Equal("9.9.9", Assert.IsType<VoiceStudioVoices.StudioStatus.Running>(vs.Status).Version);
             Assert.False(switches.IsOn(VoiceEngine.VoiceStudio));
             Assert.Empty(vs.ReadyModels);
+            Assert.True(vs.NeedsSetUp);
+            // The Voices menu names it as not set up, instead of leaving it out.
+            var engines = new InnerVoice.App.Pages.VoicesPage(ProjectDocument.Unsaved(TestApp.Sample()), new InnerVoice.App.Pages.Workspace()).Toolbar.GetLogicalDescendants().OfType<ComboBox>().First();
+            Assert.Contains(engines.Items.OfType<ComboBoxItem>(), i => i.Content as string == "VoiceStudio (Not Set Up)");
+            // Grouped under headings that can't be picked; the engine in use is selected.
+            Assert.Contains(engines.Items.OfType<ComboBoxItem>(), i => i is { Content: "On This PC", IsEnabled: false });
+            Assert.Equal(VoiceEngine.Apple, (engines.SelectedItem as ComboBoxItem)?.Tag);
 
             // Kokoro isn't in VoiceStudio for Windows: Set Up refuses it without sending anything.
             int sentBefore = fake.Requests.Count;

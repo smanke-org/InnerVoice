@@ -30,13 +30,18 @@ struct VoiceStudioRow: View {
             HStack(spacing: Space.xs) {
                 Text("VoiceStudio").fixedSize()
                 BetaBadge()
-                if studio.isEnabled { VoiceStudioSpeedBadges() }
+                if studio.isSetUp { VoiceStudioSpeedBadges() }
+            }
+            if studio.needsSetUp {
+                Text("Not set up yet, so it has no voices to choose. Click Set Up…").foregroundStyle(.orange)
             }
             Text(studio.isEnabled
                  ? "Voices from VoiceStudio, a free app you install separately. It runs on this Mac: the text it speaks never leaves the Mac. InnerVoice uses only its voices you’re allowed to sell audiobooks with."
                  : "Off. Turn on to use voices from VoiceStudio, a separate free app that runs speech models on this Mac, including very fast ones.")
         }
         .sheet(isPresented: $showSetup) { VoiceStudioSetupSheet(isPresented: $showSetup) }
+        // VoiceStudio may have been set up, or opened, since the last look.
+        .task { if studio.needsSetUp { await studio.refresh() } }
     }
 }
 
@@ -104,6 +109,7 @@ struct VoiceStudioSetupSheet: View {
     @Binding var isPresented: Bool
     @State private var wanted: Set<String> = [VoiceStudioTTS.kokoro.repo]
     @State private var working = false
+    @State private var opening = false
     @State private var progress: String?
     @State private var error: String?
     private var studio: VoiceStudioVoices { .shared }
@@ -158,12 +164,24 @@ struct VoiceStudioSetupSheet: View {
                 }
             }
             .font(.callout)
+            if isRunning, studio.usesWrongFolder {
+                Label("VoiceStudio can’t see its models, because an earlier version of InnerVoice opened it with the wrong folder. Your models are safe. Reopen VoiceStudio to fix it.",
+                      systemImage: "exclamationmark.triangle.fill")
+                    .font(.callout).foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button(opening ? "Reopening…" : "Reopen VoiceStudio") {
+                    opening = true
+                    Task { await studio.reopenApp(); opening = false }
+                }
+                .disabled(opening || working)
+                .help("Quits VoiceStudio and opens it again")
+            }
             if studio.status == .notRunning {
                 HStack {
                     if studio.isInstalledOnMac {
-                        Button("Open VoiceStudio") {
-                            NSWorkspace.shared.openApplication(at: VoiceStudioVoices.appURL, configuration: .init())
-                            Task { try? await Task.sleep(for: .seconds(8)); await studio.refresh() }
+                        Button(opening ? "Opening…" : "Open VoiceStudio") {
+                            opening = true
+                            Task { await studio.openApp(); opening = false }
                         }
                     } else {
                         Button("Download VoiceStudio") { NSWorkspace.shared.open(VoiceStudioTTS.downloadPage) }
@@ -189,7 +207,7 @@ struct VoiceStudioSetupSheet: View {
             HStack(spacing: Space.sm) {
                 Button("Download and Set Up") { setUp() }
                     .buttonStyle(.borderedProminent)
-                    .disabled(!isRunning || working || toInstall.isEmpty)
+                    .disabled(!isRunning || studio.usesWrongFolder || working || toInstall.isEmpty)
                 if working { ProgressView().controlSize(.small) }
                 if let progress { Text(progress).font(.callout).foregroundStyle(.secondary) }
             }

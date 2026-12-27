@@ -189,14 +189,23 @@ public sealed partial class SettingsWindow : Window
         var mm = ModelManager.Shared;
         var hw = mm.Hardware;
         var pane = Pane();
-        pane.Children.Add(Ui.Text("The model reads the book to find who speaks each line and what the book says about each character. The downloaded models run on this PC: with them your manuscript never leaves it, and the download is the only time InnerVoice goes online for the AI. Claude, ChatGPT and Gemini run in the cloud, and each book asks before anything is sent.", 13, wrap: TextWrapping.Wrap));
+        pane.Children.Add(Ui.Text("The model reads the book to find who speaks each line and what the book says about each character.", 13, wrap: TextWrapping.Wrap));
+        var cloudHeader = Controls.AIPlace.Header(true, "Cloud",
+            "The book’s text is sent to the company you choose, which charges for it. Each one needs its own API key, and every book asks before anything is sent.");
+        // The model in use and where it runs, and the way past the long local list.
+        var inUse = Ui.Row(Look.Sm, Ui.Text(mm.Selection == "" ? "No model chosen yet" : $"In use: {mm.SelectionName}", 14, FontWeight.SemiBold));
+        if (mm.CloudSelection is { } chosen) inUse.Children.Add(Ui.Pill($"Cloud · text goes to {chosen.Service.Company()}", Controls.AIPlace.Tint(true)));
+        else if (mm.Selection != "") inUse.Children.Add(Ui.Pill("Runs on this PC", Controls.AIPlace.Tint(false)));
+        inUse.Children.Add(Ui.Button("Cloud Models ↓", () => cloudHeader.BringIntoView(new Rect(0, 0, 1, 500)), tip: "Go to the cloud models, below the ones that run on this PC"));
+        pane.Children.Add(inUse);
+        pane.Children.Add(Controls.AIPlace.Header(false, "On This PC",
+            "Your manuscript never leaves this PC. A model is downloaded once, and that’s the only time it uses the internet."));
         pane.Children.Add(Ui.Caption(hw.HasGpu
             ? $"This PC: {hw.MemoryGB} GB of memory and a graphics card ({hw.GpuName}) with {hw.GpuGB:0} GB. Models that fit the card run fastest."
             : $"This PC: {hw.MemoryGB} GB of memory and no graphics card the AI can use, so models run on the processor. Smaller models finish much sooner.", TextWrapping.Wrap));
         if (!LlamaLibrary.IsAvailable)
             pane.Children.Add(Ui.Text("The AI engine is missing from this copy of InnerVoice. Reinstall InnerVoice to use Tag Speakers and Build Summaries.", 13, brush: Look.Brush(Look.Attention), wrap: TextWrapping.Wrap));
         foreach (var m in ModelCatalog.All.OrderBy(m => m.Bytes)) pane.Children.Add(ModelRow(m, hw));
-        foreach (var service in CloudTextServices.All) pane.Children.Add(CloudModelRow(service));
         var other = Ui.Row(Look.Sm,
             Ui.Button("Use a GGUF File…", async () =>
             {
@@ -214,6 +223,8 @@ public sealed partial class SettingsWindow : Window
         pane.Children.Add(other);
         if (mm.Selection.StartsWith("file:")) pane.Children.Add(Ui.Caption($"Using {mm.SelectionName} ({mm.Selection["file:".Length..]})", TextWrapping.Wrap));
         pane.Children.Add(Ui.Caption($"Models are kept in {ModelManager.ModelsFolder}", TextWrapping.Wrap));
+        pane.Children.Add(cloudHeader);
+        foreach (var service in CloudTextServices.All) pane.Children.Add(CloudModelRow(service));
         return pane;
     }
 

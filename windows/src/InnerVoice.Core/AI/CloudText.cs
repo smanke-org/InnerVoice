@@ -420,3 +420,19 @@ public sealed class KeyedTextModel : ITextModel
         return reply.Text;
     }
 }
+
+/// What the app says about where a book's text goes, from the chosen model. "Never leaves this
+/// PC" is said only when a model on this PC is chosen.
+public static class TextPrivacy
+{
+    /// Under "InnerVoice found … lines"; null with a cloud model, which gets the warning instead.
+    public static string? TagNote(string selection) =>
+        CloudTextServices.Parse(selection) is not null ? null :
+        selection.Length == 0 ? "Tag Speakers finds who says each one. It asks which AI model to use first." :
+        "Tag Speakers uses the AI on this PC to find who says each one. Your manuscript never leaves this PC.";
+
+    public static string CloudTitle(CloudTextService s) => $"You’re using a cloud AI: this book’s text goes to {s.Company()}";
+
+    public static string CloudDetail(CloudTextService s, string model) =>
+        $"{model} doesn’t run on this PC. Tag Speakers and Build Summaries send the manuscript to {s.Company()}, which charges for it. To keep the book on this PC, choose a model that runs here.";
+}

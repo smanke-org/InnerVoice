@@ -2,27 +2,38 @@ import AppKit
 import InnerVoiceKit
 import SwiftUI
 
-/// Choose and download the on-device AI. Recommendations come from this Mac's memory,
-/// and every model says why it fits or not.
+/// The model list in its own scroll view, so "Cloud Models" can jump past the long local list.
+struct ScrollingModelPicker: View {
+    var showsInUse = true
+    var padding = Space.xl
+
+    var body: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                ModelPicker(showsInUse: showsInUse) { place in withAnimation { proxy.scrollTo(place, anchor: .top) } }
+                    .padding(padding)
+            }
+        }
+    }
+}
+
+/// Choose the AI that reads the book, in two sections: the models that run on this Mac
+/// (recommended from its memory; every one says why it fits or not) and the cloud ones.
 struct ModelPicker: View {
+    /// The model in use and where it runs, on top (the model sheet has its own line).
+    var showsInUse = true
+    /// Scrolls to a section; nil where the list doesn't scroll by itself.
+    var jump: ((AIPlace) -> Void)?
     @State private var manager = ModelManager.shared
     @State private var showAll = false
 
     var body: some View {
         let mem = ModelManager.memoryGB
         VStack(alignment: .leading, spacing: Space.md) {
-            HStack(alignment: .top, spacing: Space.md) {
-                Image(systemName: "memorychip")
-                    .font(.title2)
-                    .foregroundStyle(.tint)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("This Mac has \(mem) GB of memory.").font(.headline)
-                    Text("With these models your manuscript never leaves this Mac. Only the model itself is downloaded, once, from Hugging Face. Claude, ChatGPT and Gemini are different: they run in the cloud, and each book asks first.")
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
+            if showsInUse { inUse }
+            AIPlaceHeader(place: .mac, detail: "Your manuscript never leaves this Mac. A model is downloaded once, from Hugging Face. This Mac has \(mem) GB of memory; the best fit is first.")
+                .id(AIPlace.mac)
+            if !showsInUse, jump != nil { cloudButton }
             let sorted = ModelCatalog.all.sorted { a, b in
                 let fa = ModelCatalog.advice(for: a, memoryGB: mem).fit, fb = ModelCatalog.advice(for: b, memoryGB: mem).fit
                 if fa != fb { return fa < fb }
@@ -33,7 +44,6 @@ struct ModelPicker: View {
                 ForEach(visible) { m in ModelRow(model: m, manager: manager) }
                 AppleModelRow(manager: manager)
                 OMLXModelRow(manager: manager)
-                ForEach(CloudTextService.allCases) { CloudModelRow(manager: manager, service: $0) }
             }
             HStack {
                 if sorted.count != visible.count || showAll {
@@ -51,7 +61,39 @@ struct ModelPicker: View {
                     .font(.callout)
                     .foregroundStyle(.green)
             }
+            Divider().padding(.vertical, Space.sm)
+            AIPlaceHeader(place: .cloud, detail: "The book’s text is sent to the company you choose, which charges for it. Each one needs its own API key, and every book asks before anything is sent.")
+                .id(AIPlace.cloud)
+            VStack(spacing: Space.sm) {
+                ForEach(CloudTextService.allCases) { CloudModelRow(manager: manager, service: $0) }
+            }
         }
+    }
+
+    /// "In use: Gemma 4 31B · On This Mac", and the way to the other section.
+    private var inUse: some View {
+        let cloud = CloudTextService.parse(manager.selection)
+        let place: AIPlace = cloud == nil ? .mac : .cloud
+        let none = manager.selection.isEmpty
+        return HStack(spacing: Space.sm) {
+            Text(none ? "No model chosen yet" : "In use: \(manager.selectionName)").font(.headline)
+            if !none {
+                Label(cloud.map { "Cloud · text goes to \($0.service.company)" } ?? "Runs on this Mac", systemImage: place.symbol)
+                    .font(.caption.weight(.semibold))
+                    .padding(.horizontal, 6).padding(.vertical, 2)
+                    .foregroundStyle(place.tint)
+                    .background(place.tint.opacity(0.12), in: Capsule())
+            }
+            Spacer()
+            if jump != nil { cloudButton }
+        }
+        .padding(.bottom, Space.xs)
+    }
+
+    private var cloudButton: some View {
+        Button("Cloud Models", systemImage: "arrow.down") { jump?(.cloud) }
+            .controlSize(.small)
+            .help("Go to the cloud models, below the ones that run on this Mac")
     }
 }
 
@@ -247,9 +289,7 @@ struct ModelSheet: View {
                     .font(.callout.weight(.medium))
             }
             .accessibilityElement(children: .combine)
-            ScrollView {
-                ModelPicker().padding(.vertical, Space.xs)
-            }
+            ScrollingModelPicker(showsInUse: false, padding: Space.xs)
             .frame(minHeight: 360, maxHeight: 520)
             HStack {
                 Spacer()

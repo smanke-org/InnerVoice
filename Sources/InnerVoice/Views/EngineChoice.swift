@@ -1,7 +1,7 @@
 import InnerVoiceKit
 import SwiftUI
 
-/// Settings › Voices › Engines: the one voice engine. With a book open (one that uses AI
+/// Settings › Voices › Voice Engine: the one voice engine. With a book open (one that uses AI
 /// voices), it's that book's engine and changes only that book; with none open, it's the
 /// default every new book starts with.
 struct EngineChoice: View {
@@ -26,12 +26,12 @@ struct EngineChoice: View {
                         }
                         tick += 1
                     })) {
-                    ForEach(choices) { Text($0.title).tag($0) }
+                    EngineMenuItems(choices: choices)
                 }
                 .help("This book’s engine. It changes only this book; close every book to change the default for new ones.")
             } else {
                 Picker("Default engine for new books", selection: Binding(get: { switches.defaultEngine }, set: { switches.setDefault($0); tick += 1 })) {
-                    ForEach(choices) { Text($0.title).tag($0) }
+                    EngineMenuItems(choices: choices)
                 }
                 .help("New books start with this engine. To change an open book’s engine, use this menu while it’s open, or its Voices page.")
             }

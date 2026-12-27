@@ -1,3 +1,5 @@
+using InnerVoice.App.Pages;
+using Avalonia.Headless;
 using System.Net;
 using System.Text.Json.Nodes;
 using Avalonia.Controls;
@@ -42,6 +44,48 @@ public class CloudTextAppTests
             }
             return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(reply) };
         }
+    }
+
+    /// "Never leaves this PC" only with a model on this PC; a cloud model gets the warning, and
+    /// changing the model in Settings changes what the open window says.
+    [AvaloniaFact]
+    public void TheManuscriptWarnsWhileACloudModelIsChosen()
+    {
+        var mm = ModelManager.Shared;
+        var before = mm.Selection;
+        try
+        {
+            var doc = ProjectDocument.Unsaved(TestApp.Sample());
+            doc.Project.LastTagged = null;
+            var w = new ProjectWindow(doc) { Width = 1280, Height = 820 };
+            mm.Selection = "catalog:gemma-4-e2b";
+            w.Show();
+            w.Workspace.Go(PageKind.Manuscript);
+            string Shown()
+            {
+                for (int i = 0; i < 5; i++) Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                return string.Join("\n", w.GetVisualDescendants().OfType<Avalonia.Controls.TextBlock>().Where(t => t.IsEffectivelyVisible).Select(t => t.Text));
+            }
+            void Snap(string name)
+            {
+                if (Environment.GetEnvironmentVariable("INNERVOICE_SNAP_DIR") is { } dir) w.CaptureRenderedFrame()?.Save(Path.Combine(dir, name + ".png"), (int?)null);
+            }
+            Assert.Contains("never leaves this PC", Shown());
+            Snap("Tag-local");
+            foreach (var s in new[] { CloudTextService.Claude, CloudTextService.Openai, CloudTextService.Gemini })
+            {
+                mm.Selection = s.Selection(CloudText.Account(s).PreferredModelID);
+                var text = Shown();
+                Assert.DoesNotContain("never leaves", text);
+                Assert.Contains(TextPrivacy.CloudTitle(s), text);
+                Assert.Contains("Choose AI Model…", text);
+            }
+            Snap("Tag-cloud");
+            mm.Selection = "catalog:gemma-4-e2b";
+            Assert.DoesNotContain("cloud AI", Shown());
+            w.Close();
+        }
+        finally { mm.Selection = before; }
     }
 
     [AvaloniaTheory]

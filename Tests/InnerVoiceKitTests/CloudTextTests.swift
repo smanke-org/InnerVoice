@@ -15,6 +15,17 @@ private let turn = [ChatMessage(.system, "Rules"), ChatMessage(.user, "Text")]
     #expect(CloudTextService.parse("gemini:gemini-4-neon")?.modelID == "gemini-4-neon")
 }
 
+@Test func onlyAModelOnThisMacPromisesTheBookStaysHere() {
+    for local in ["apple", "file:/m.gguf", "catalog:phi-4", "omlx:gemini-like"] {
+        #expect(TextPrivacy.tagNote(selection: local)?.contains("never leaves this Mac") == true)
+    }
+    for s in CloudTextService.allCases {
+        #expect(TextPrivacy.tagNote(selection: s.selection("m")) == nil)
+        #expect(TextPrivacy.cloudTitle(s).contains(s.company))
+    }
+    #expect(TextPrivacy.tagNote(selection: "")?.contains("never leaves") == false)
+}
+
 @Test func permissionsSurviveSaving() throws {
     var s = ProjectSettings()
     s.setCloudText(.gemini, allowed: Date(timeIntervalSince1970: 1000))

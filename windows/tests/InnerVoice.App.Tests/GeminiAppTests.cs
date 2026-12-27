@@ -246,7 +246,10 @@ public class GeminiAppTests
         Assert.Contains("Chatterbox", all);
         Assert.Contains("Uses parts developed in China · Runs on this PC", all);
         Assert.Contains("Developed in China · Runs on this PC", all);
-        Assert.Contains(all, t => t.StartsWith("Windows Voices, Pocket TTS, Qwen3-TTS, Chatterbox, Orpheus and VoiceStudio run on this PC"));
+        // Two sections: what runs on this PC, then what's made in the cloud.
+        int local = all.IndexOf("Voices on This PC"), cloud = all.IndexOf("Cloud Voices");
+        Assert.True(local >= 0 && local < all.IndexOf("Chatterbox") && all.IndexOf("Chatterbox") < cloud);
+        Assert.True(all.LastIndexOf("Gemini TTS") > cloud);
         settings.Close();
         Assert.Contains("Alibaba’s CosyVoice", SettingsWindow.OriginDetail(VoiceEngine.Chatterbox));
     }

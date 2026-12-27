@@ -73,9 +73,27 @@ nonisolated struct VoicePack: Sendable {
     /// models, so anything it looks up there is the copy downloaded with a pack and nothing is
     /// fetched elsewhere. Called at launch, before anything reads the default cache.
     static func pinHubCache() {
+        originalHubCache = ProcessInfo.processInfo.environment["HF_HUB_CACHE"]
         let base = ProcessInfo.processInfo.environment["APP_VOICE_MODELS"].map { URL(fileURLWithPath: $0) }
             ?? URL.applicationSupportDirectory.appending(path: "Inner Voice/Voice Models")
+        // Reopened by our own updater, InnerVoice can inherit the value it set itself.
+        if originalHubCache == base.path { originalHubCache = nil }
         setenv("HF_HUB_CACHE", base.path, 1)
+    }
+
+    /// The folder `pinHubCache` set.
+    static var hubCachePath: String? { ProcessInfo.processInfo.environment["HF_HUB_CACHE"] }
+
+    /// What `HF_HUB_CACHE` was before `pinHubCache`.
+    nonisolated(unsafe) private static var originalHubCache: String?
+
+    /// For opening another app: macOS hands it InnerVoice's environment, and with our
+    /// `HF_HUB_CACHE` VoiceStudio looks for its models in InnerVoice's folder and finds none.
+    static var environmentForOtherApps: [String: String] {
+        let env = ProcessInfo.processInfo.environment
+        let home = env["HF_HOME"].map { URL(fileURLWithPath: $0) }
+            ?? URL.homeDirectory.appending(path: ".cache/huggingface")
+        return ["HF_HUB_CACHE": originalHubCache ?? home.appending(path: "hub").path]
     }
 
     /// Where the models live. `APP_VOICE_MODELS` points test runs somewhere else.

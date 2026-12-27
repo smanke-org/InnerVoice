@@ -1,4 +1,5 @@
-@preconcurrency import AVFoundation
+@preconcurrency import AppKit
+import AVFoundation
 import Foundation
 import InnerVoiceKit
 import Observation
@@ -104,6 +105,38 @@ final class VoiceStudioVoices {
 
     private(set) var status: Status = .unknown
 
+    /// VoiceStudio is looking for its models in InnerVoice's folder: InnerVoice 1.3.3 and
+    /// earlier opened it that way. Its own models are fine; it has to be opened again.
+    private(set) var usesWrongFolder = false
+
+    /// On, but no model is ready: menus say "Not Set Up" instead of leaving it out.
+    var needsSetUp: Bool { isEnabled && !isSetUp }
+
+    /// Opens VoiceStudio with its own model folder, not InnerVoice's.
+    func openApp() async {
+        let config = NSWorkspace.OpenConfiguration()
+        config.environment = VoicePack.environmentForOtherApps
+        _ = try? await NSWorkspace.shared.openApplication(at: Self.appURL, configuration: config)
+        // It takes a few seconds to start.
+        for _ in 0..<15 {
+            try? await Task.sleep(for: .seconds(2))
+            await refresh()
+            if status != .notRunning { return }
+        }
+    }
+
+    /// Quits VoiceStudio (it may ask first) and opens it again.
+    func reopenApp() async {
+        let id = Bundle(url: Self.appURL)?.bundleIdentifier ?? "com.voicestudio.desktop"
+        let running = NSRunningApplication.runningApplications(withBundleIdentifier: id)
+        running.forEach { $0.terminate() }
+        for _ in 0..<20 where running.contains(where: { !$0.isTerminated }) {
+            try? await Task.sleep(for: .seconds(0.5))
+        }
+        guard running.allSatisfy(\.isTerminated) else { return }
+        await openApp()
+    }
+
     var isInstalledOnMac: Bool { FileManager.default.fileExists(atPath: Self.appURL.path) }
 
     /// Asks VoiceStudio whether it's running and which allowed models it has. Only while the
@@ -116,6 +149,7 @@ final class VoiceStudioVoices {
             let version = (try? JSONSerialization.jsonObject(with: health) as? [String: Any])?["version"] as? String ?? ""
             let (models, _) = try await get("models", timeout: 15)
             let catalog = VoiceStudioTTS.catalog(fromModels: models)
+            usesWrongFolder = VoiceStudioTTS.modelFolder(fromModels: models) == VoicePack.hubCachePath
             status = .running(version: version, catalog: catalog)
             setReady(Set(catalog.filter { $0.value.installed && !$0.value.incomplete && !$0.value.nonCommercial }.keys))
         } catch {

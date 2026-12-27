@@ -284,7 +284,7 @@ public class SpeechifyAppTests
         Pump();
         var all = Texts(settings);
         Assert.Contains("Speechify", all);
-        Assert.Contains(all, t => t.Contains("ElevenLabs, Gemini TTS and Speechify are different"));
+        Assert.True(all.IndexOf("Cloud Voices") >= 0 && all.LastIndexOf("Speechify") > all.IndexOf("Cloud Voices"));
         settings.Close();
     }
 

@@ -201,6 +201,11 @@ public enum VoiceStudioTTS {
         return out
     }
 
+    /// `GET /models`: the folder VoiceStudio looks for its models in.
+    public static func modelFolder(fromModels data: Data) -> String? {
+        (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["hf_cache_dir"] as? String
+    }
+
     /// Whether VoiceStudio is speaking with exactly this allowed model now.
     public static func isActive(_ model: Model, enginesResponse data: Data) -> Bool {
         guard let a = active(fromEngines: data), a.backend == model.backend else { return false }

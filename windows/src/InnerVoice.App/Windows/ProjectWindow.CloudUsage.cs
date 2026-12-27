@@ -1,3 +1,4 @@
+using InnerVoice.App.AI;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
@@ -36,6 +37,17 @@ public sealed partial class ProjectWindow
         cloudUsageIcon = icon;
         RefreshCloudUsageButton();
         return button;
+    }
+
+    string? modelShown;
+
+    /// Another model chosen: the Cloud Usage button, and what the page says about where the text goes.
+    void RefreshForModel()
+    {
+        RefreshCloudUsageButton();
+        if (modelShown == ModelManager.Shared.Selection) return; // a download's progress
+        modelShown = ModelManager.Shared.Selection;
+        RefreshAll();
     }
 
     void RefreshCloudUsageButton()

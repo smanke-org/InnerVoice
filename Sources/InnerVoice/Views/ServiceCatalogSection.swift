@@ -1,7 +1,7 @@
 import InnerVoiceKit
 import SwiftUI
 
-/// Settings › Voices › Models and Voices: when each cloud service's lists were last read
+/// Settings › Voices › Cloud Models and Voices: when each cloud service's lists were last read
 /// from its API, what's new since, a Refresh button, and a warning when the chosen model
 /// was retired. Shown once any cloud service is set up.
 struct ServiceCatalogSection: View {
@@ -13,7 +13,7 @@ struct ServiceCatalogSection: View {
             Section {
                 ForEach(services) { ServiceCatalogRow(service: $0) }
             } header: {
-                Text("Models and Voices")
+                Text("Cloud Models and Voices")
             } footer: {
                 Text("InnerVoice reads each service’s models and voices from its own API once a day, so new ones appear without an update. Only the lists are fetched; no book text is sent. Your chosen model never changes on its own. Gemini’s voices are built in because Google doesn’t list them.")
                     .font(.caption)

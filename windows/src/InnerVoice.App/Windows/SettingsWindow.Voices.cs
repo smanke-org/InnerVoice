@@ -30,9 +30,12 @@ public sealed partial class SettingsWindow
         var s = AppSettings.Current;
         var pane = Pane();
 
-        // Table Read
         pane.Children.Add(VoiceEngineSection());
+        pane.Children.Add(EnginesSection());
+        if (LocalClones.Shared.All.Count > 0) pane.Children.Add(LocalClonesSection());
+        if (ElevenLabsEngine.Shared.IsSetUp && EngineSwitches.Shared.IsOn(VoiceEngine.Elevenlabs)) pane.Children.Add(ClonedVoicesSection());
 
+        // Table Read
         pane.Children.Add(Ui.Headline("Table Read"));
         pane.Children.Add(Choice("Play from Here reads", s.ReadNarration, [("Narration and dialogue", true), ("Dialogue only", false)],
             v => AppSettings.Update(x => x.ReadNarration = v)));
@@ -43,9 +46,6 @@ public sealed partial class SettingsWindow
 
         pane.Children.Add(PausesSection());
         pane.Children.Add(ExportSpeedSection());
-        pane.Children.Add(EnginesSection());
-        if (LocalClones.Shared.All.Count > 0) pane.Children.Add(LocalClonesSection());
-        if (ElevenLabsEngine.Shared.IsSetUp && EngineSwitches.Shared.IsOn(VoiceEngine.Elevenlabs)) pane.Children.Add(ClonedVoicesSection());
         pane.Children.Add(SavedAudioSection());
         return pane;
     }
@@ -59,7 +59,7 @@ public sealed partial class SettingsWindow
         var body = new StackPanel { Spacing = Look.Sm };
         section.Children.Add(Ui.Headline("Voice Engine"));
         section.Children.Add(body);
-        section.Children.Add(Note("Each book speaks with one engine: its previews, table reads and exports all use it. Download or set up more engines under Engines below."));
+        section.Children.Add(Note("Each book speaks with one engine: its previews, table reads and exports all use it. Set up more engines below: the ones that run on this PC first, then the cloud ones."));
 
         void Fill()
         {
@@ -69,16 +69,14 @@ public sealed partial class SettingsWindow
             var current = document?.Project.EngineInUse() ?? switches.DefaultEngine;
             var choices = switches.Choices.ToList();
             if (!choices.Contains(current)) choices.Add(current);
-            var box = new ComboBox
+            var items = Controls.AIPlace.MenuItems(choices, e => new ComboBoxItem
             {
-                ItemsSource = choices.Select(e => e.Title() + (e.IsCloud() ? " (Cloud)" : e == VoiceEngine.VoiceStudio ? " (Beta)" : "")).ToList(),
-                SelectedIndex = choices.IndexOf(current), MinWidth = 300,
-            };
+                Content = e.Title() + (e.IsCloud() ? " (Cloud)" : e == VoiceEngine.VoiceStudio ? " (Beta)" : ""), Tag = e,
+            });
+            var box = new ComboBox { ItemsSource = items, SelectedIndex = Controls.AIPlace.IndexOf(items, current), MinWidth = 300 };
             box.SelectionChanged += async (_, _) =>
             {
-                if (box.SelectedIndex < 0) return;
-                var e = choices[box.SelectedIndex];
-                if (e == current) return;
+                if ((box.SelectedItem as ComboBoxItem)?.Tag is not VoiceEngine e || e == current) return;
                 if (document is null) switches.SetDefault(e);
                 else
                 {
@@ -304,7 +302,8 @@ public sealed partial class SettingsWindow
 
     Control EnginesSection()
     {
-        var col = Ui.Column(Look.Sm, Ui.Headline("Engines"));
+        var col = Ui.Column(Look.Sm, Controls.AIPlace.Header(false, "Voices on This PC",
+            "Your book’s text never leaves this PC. Downloading a voice engine is the only time it uses the internet."));
 
         // Windows Voices
         var windows = VoiceEngineRegistry.Get(VoiceEngine.Apple) as WindowsVoices;
@@ -329,11 +328,14 @@ public sealed partial class SettingsWindow
         // VoiceStudio: a separate app on this PC, behind one switch (off by default).
         col.Children.Add(VoiceStudioRow());
 
+        var cloudHeader = Controls.AIPlace.Header(true, "Cloud Voices",
+            "The text these voices speak is sent to the company that makes them. Each one needs its own API key, and every book asks before anything is sent.");
+        cloudHeader.Margin = new Avalonia.Thickness(0, Look.Lg, 0, 0);
+        col.Children.Add(cloudHeader);
         col.Children.Add(ElevenLabsRow());
         col.Children.Add(GeminiRow());
         col.Children.Add(SpeechifyRow());
         if (CatalogsCard() is { } catalogsCard) col.Children.Add(catalogsCard);
-        col.Children.Add(Note("Windows Voices, Pocket TTS, Qwen3-TTS, Chatterbox, Orpheus and VoiceStudio run on this PC; downloading them is the only time they use the internet. ElevenLabs, Gemini TTS and Speechify are different: they make their voices in the cloud, so the text they speak is sent to ElevenLabs, Google or Speechify, and each book asks first, for each company. Each book speaks with one engine: its previews, table reads and exports all use it."));
         return col;
     }
 

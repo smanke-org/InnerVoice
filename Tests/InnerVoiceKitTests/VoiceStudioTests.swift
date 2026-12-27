@@ -68,6 +68,7 @@ import Testing
         let oute = Data(#"{"active":"mlx-audio","active_model":"mlx-community/Llama-OuteTTS-1.0-1B-4bit"}"#.utf8)
         let omni = Data(#"{"active":"omnivoice","active_model":"k2-fsa/OmniVoice"}"#.utf8)
         let vox = Data(#"{"active":"voxcpm2","active_model":null}"#.utf8)
+        #expect(VoiceStudioTTS.modelFolder(fromModels: Data(#"{"hf_cache_dir":"/a/hub","models":[]}"#.utf8)) == "/a/hub")
         #expect(VoiceStudioTTS.isActive(VoiceStudioTTS.kokoro, enginesResponse: kokoro))
         #expect(!VoiceStudioTTS.isActive(VoiceStudioTTS.kokoro, enginesResponse: oute))
         #expect(!VoiceStudioTTS.isActive(VoiceStudioTTS.kokoro, enginesResponse: omni))

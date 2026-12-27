@@ -94,8 +94,8 @@ public sealed partial class ProjectWindow : Window
         AppSettings.Changed += RefreshAll;
         ActualThemeVariantChanged += (_, _) => RefreshAll();
         Closing += OnClosing;
-        ModelManager.Shared.Changed += RefreshCloudUsageButton;
-        Closed += (_, _) => ModelManager.Shared.Changed -= RefreshCloudUsageButton;
+        ModelManager.Shared.Changed += RefreshForModel;
+        Closed += (_, _) => ModelManager.Shared.Changed -= RefreshForModel;
         Opened += async (_, _) =>
         {
             ShowPage();

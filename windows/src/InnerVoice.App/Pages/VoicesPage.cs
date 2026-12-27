@@ -105,10 +105,18 @@ public sealed partial class VoicesPage : Page
     public override void Shown()
     {
         VoiceCastingRun.CastIfNeeded(Document);
+        // VoiceStudio may have been set up, or opened, since the last look.
+        if (VoiceStudioVoices.Shared.NeedsSetUp) _ = RefreshStudio();
         if (VoiceEngineRegistry.Get(Engine) is { } e) _ = e.Prepare(CancellationToken.None);
         // ElevenLabs' voices, the first time they're needed.
         if (ElevenLabsEngine.Shared.IsSetUp && Engine is VoiceEngine.Elevenlabs or VoiceEngine.Mixed && VoiceEngineRegistry.VoicesOf(VoiceEngine.Elevenlabs).Count == 0)
             _ = RefreshCloudVoices();
+    }
+
+    async Task RefreshStudio()
+    {
+        await VoiceStudioVoices.Shared.Refresh();
+        Refresh(false);
     }
 
     async Task RefreshCloudVoices()
@@ -139,7 +147,9 @@ public sealed partial class VoicesPage : Page
         // One engine per book: the engines ready on this PC, plus the book's own if it isn't.
         var choices = EngineSwitches.Shared.Choices.ToList();
         if (!choices.Contains(Engine)) choices.Add(Engine);
-        engineBox.ItemsSource = choices.Select(e =>
+        // Switched on, but it has no voices yet: say so, and open Set Up when picked.
+        if (VoiceStudioVoices.Shared.NeedsSetUp && !choices.Contains(VoiceEngine.VoiceStudio)) choices.Add(VoiceEngine.VoiceStudio);
+        var items = InnerVoice.App.Controls.AIPlace.MenuItems(choices, e =>
         {
             var item = new ComboBoxItem
             {
@@ -151,8 +161,9 @@ public sealed partial class VoicesPage : Page
             if (e == VoiceEngine.VoiceStudio) ToolTip.SetTip(item, VoiceStudioVoices.Shared.EngineSummary);
             if (e.HasChineseOrigin()) ToolTip.SetTip(item, InnerVoice.App.Windows.SettingsWindow.OriginTag(e) + ". " + InnerVoice.App.Windows.SettingsWindow.OriginDetail(e));
             return item;
-        }).ToList();
-        engineBox.SelectedIndex = choices.ToList().IndexOf(Engine);
+        });
+        engineBox.ItemsSource = items;
+        engineBox.SelectedIndex = InnerVoice.App.Controls.AIPlace.IndexOf(items, Engine);
         studioSpeeds.Content = Engine == VoiceEngine.VoiceStudio ? InnerVoice.App.Windows.SettingsWindow.VoiceStudioSpeedBadges() : null;
         updating = false;
         BuildList();
@@ -194,6 +205,16 @@ public sealed partial class VoicesPage : Page
     /// company.
     async Task ChooseEngine(VoiceEngine e)
     {
+        if (e == VoiceEngine.VoiceStudio && VoiceStudioVoices.Shared.NeedsSetUp)
+        {
+            if (TopLevel.GetTopLevel(this) is Window owner)
+                await InnerVoice.App.Windows.SettingsWindow.VoiceStudioSetupDialog().ShowDialog(owner);
+            if (!VoiceStudioVoices.Shared.IsSetUp)
+            {
+                Refresh(false);
+                return;
+            }
+        }
         if (!Document.Project.Settings.AllowsCloud(e))
         {
             if (!await AskCloud(e))

@@ -183,9 +183,41 @@ struct VoicesSettings: View {
         } header: {
             Text("Voice Engine")
         } footer: {
-            Text("Each book speaks with one engine: its previews, table reads and exports all use it. Download or set up more engines under Engines below.")
+            Text("Each book speaks with one engine: its previews, table reads and exports all use it. Set up more engines below: the ones that run on this Mac first, then the cloud ones.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
+        }
+        Section {
+            LabeledContent("Apple Voices") {
+                HStack {
+                    if EngineSwitches.shared.isOn(.apple) {
+                        Text("Built in").foregroundStyle(.secondary)
+                        Button("Get More Voices…") {
+                            NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.universalaccess?SpokenContent")!)
+                        }
+                        .help("Download free Premium voices in System Settings › Accessibility › Spoken Content › System Voice › Manage Voices")
+                    }
+                }
+            }
+            VoicePackRow(pack: .pocket)
+            VoicePackRow(pack: .qwen)
+            VoicePackRow(pack: .chatterbox)
+            VoicePackRow(pack: .orpheus)
+            VoiceStudioRow()
+        } header: {
+            AIPlaceHeader(place: .mac, title: "Voices on This Mac", detail: "Your book’s text never leaves this Mac. Downloading a voice engine is the only time it uses the internet.")
+        }
+        Section {
+            ElevenLabsRow()
+            GeminiRow()
+            SpeechifyRow()
+        } header: {
+            AIPlaceHeader(place: .cloud, title: "Cloud Voices", detail: "The text these voices speak is sent to the company that makes them. Each one needs its own API key, and every book asks before anything is sent.")
+        }
+        ServiceCatalogSection()
+        LocalClonesSection()
+        if ElevenLabs.shared.isSetUp, EngineSwitches.shared.isOn(.elevenlabs) {
+            ClonedVoicesSection()
         }
         Section {
             Picker("Play from Here reads", selection: $readNarration) {
@@ -212,38 +244,6 @@ struct VoicesSettings: View {
             Text("One setting for each voice engine. Export Audio can make several lines at once. Slowest makes one at a time and always works; Faster and Fastest save time but might not work correctly with every voice. If an export at a faster speed has trouble with a line, that line is made again on its own. Playing in the app always goes one line at a time.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
-        }
-        Section {
-            LabeledContent("Apple Voices") {
-                HStack {
-                    if EngineSwitches.shared.isOn(.apple) {
-                        Text("Built in").foregroundStyle(.secondary)
-                        Button("Get More Voices…") {
-                            NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.universalaccess?SpokenContent")!)
-                        }
-                        .help("Download free Premium voices in System Settings › Accessibility › Spoken Content › System Voice › Manage Voices")
-                    }
-                }
-            }
-            VoicePackRow(pack: .pocket)
-            VoicePackRow(pack: .qwen)
-            VoicePackRow(pack: .chatterbox)
-            VoicePackRow(pack: .orpheus)
-            VoiceStudioRow()
-            ElevenLabsRow()
-            GeminiRow()
-            SpeechifyRow()
-        } header: {
-            Text("Engines")
-        } footer: {
-            Text("Apple Voices, Pocket TTS, Qwen3-TTS, Chatterbox, Orpheus and VoiceStudio run on this Mac; downloading them is the only time they use the internet. ElevenLabs, Gemini TTS and Speechify are different: they make their voices in the cloud, so the text they speak is sent to ElevenLabs, Google or Speechify, and each book asks first, for each company. Each book speaks with one engine: its previews, table reads and exports all use it.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        }
-        ServiceCatalogSection()
-        LocalClonesSection()
-        if ElevenLabs.shared.isSetUp, EngineSwitches.shared.isOn(.elevenlabs) {
-            ClonedVoicesSection()
         }
         Section {
             LabeledContent("Saved audio") {

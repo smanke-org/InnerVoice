@@ -6,7 +6,7 @@ using InnerVoice.Core;
 
 namespace InnerVoice.App.Windows;
 
-/// Settings › Voices › Models and Voices (the Mac's ServiceCatalogSection): when each cloud
+/// Settings › Voices › Cloud Models and Voices (the Mac's ServiceCatalogSection): when each cloud
 /// service's lists were last read from its API, what's new, Refresh, and a warning when the
 /// chosen model was retired. Shown once any cloud service is set up.
 public sealed partial class SettingsWindow
@@ -15,7 +15,7 @@ public sealed partial class SettingsWindow
     {
         var services = ServiceCatalog.VoiceServices.Where(ServiceCatalogs.IsSetUp).ToList();
         if (services.Count == 0) return null;
-        var col = Ui.Column(Look.Sm, Ui.Text("Models and Voices", 14, FontWeight.SemiBold));
+        var col = Ui.Column(Look.Sm, Ui.Text("Cloud Models and Voices", 14, FontWeight.SemiBold));
         foreach (var s in services) AddCatalogRow(col, s);
         col.Children.Add(Note("InnerVoice reads each service’s models and voices from its own API once a day, so new ones appear without an update. Only the lists are fetched; no book text is sent. Your chosen model never changes on its own. Gemini’s voices are built in because Google doesn’t list them."));
         return Ui.Card(col, Look.Md);

@@ -75,6 +75,9 @@ public sealed class StepsBar : Border
             row.Children.Add(button);
             if (s.Number < steps.All.Count) row.Children.Add(new TextBlock { Text = "›", Foreground = Look.Brush(Look.TertiaryInk), VerticalAlignment = VerticalAlignment.Center });
         }
-        Child = new ScrollViewer { Content = row, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto, VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled };
+        var bar = new ScrollViewer { Content = row, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto, VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled };
+        // Before Build Summaries, a cloud model gets the warning (the Manuscript's own banner
+        // carries it before Tag Speakers).
+        Child = steps.Current?.Step == GuidedStep.Characters && CloudTextWarning.For(this) is { } warning ? Ui.Column(0, bar, warning) : bar;
     }
 }

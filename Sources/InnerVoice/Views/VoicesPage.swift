@@ -10,6 +10,7 @@ struct VoicesPage: View {
     @Bindable var workspace: Workspace
     @Environment(\.undoManager) private var undoManager
     @State private var query = ProcessInfo.processInfo.environment["APP_SNAPSHOT_FIND"] ?? ""
+    @State private var showStudioSetup = false
     /// Show only characters whose gender the book doesn't settle.
     @State private var genderFilter = false
     /// The characters picked, in list order.
@@ -61,6 +62,10 @@ struct VoicesPage: View {
         .toolbar {
             ToolbarItem {
                 Picker("Engine", selection: Binding(get: { engine }, set: { e in
+                    if e == .voicestudio, !EngineSwitches.shared.usable(e) {
+                        showStudioSetup = true
+                        return
+                    }
                     // The first time a book uses a cloud engine, ask before any of its text is
                     // sent to that company.
                     if !document.project.settings.allowsCloud(e) {
@@ -69,9 +74,8 @@ struct VoicesPage: View {
                         document.setVoiceEngine(e, undoManager: undoManager)
                     }
                 })) {
-                    ForEach(EngineSwitches.shared.choices) { e in
-                        Text(e.title + (e.isCloud ? " (Cloud)" : ModelSpeech.isInstalled(e) ? "" : " (Not Downloaded)")).tag(e)
-                    }
+                    // VoiceStudio switched on without voices is still named: picking it opens Set Up.
+                    EngineMenuItems(choices: EngineSwitches.shared.choices, studioNeedsSetUp: VoiceStudioVoices.shared.needsSetUp)
                 }
                 .help("The speech engine the project’s voices use. Each engine keeps its own casting.")
             }
@@ -92,6 +96,10 @@ struct VoicesPage: View {
                 PlayStopButton(document: document, workspace: workspace)
             }
         }
+        .sheet(isPresented: $showStudioSetup, onDismiss: {
+            if EngineSwitches.shared.usable(.voicestudio) { document.setVoiceEngine(.voicestudio, undoManager: undoManager) }
+        }) { VoiceStudioSetupSheet(isPresented: $showStudioSetup) }
+        .task { if VoiceStudioVoices.shared.needsSetUp { await VoiceStudioVoices.shared.refresh() } }
         .onAppear {
             VoiceCastingRun.castIfNeeded(document: document)
             ModelSpeech.prepare(engine)

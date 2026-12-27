@@ -4,10 +4,12 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
+using InnerVoice.App.AI;
 using InnerVoice.App.Controls;
 using InnerVoice.App.Document;
 using InnerVoice.App.UI;
 using InnerVoice.Core;
+using InnerVoice.Core.AI;
 
 namespace InnerVoice.App.Pages;
 
@@ -123,13 +125,15 @@ public sealed partial class ManuscriptPage : Page
         var p = Document.Project;
         if (p.Lines.Count > 0 && p.LastTagged is null && p.UntaggedCount > 0)
         {
-            banner.Child = new Border
+            var message = Ui.Column(2, Ui.Text($"InnerVoice found {p.Lines.Count:N0} lines.", 13));
+            if (TextPrivacy.TagNote(ModelManager.Shared.Selection) is { } note) message.Children.Add(Ui.Text(note, 12, brush: Look.Brush(Look.SecondaryInk)));
+            var found = new Border
             {
                 Padding = new Thickness(Look.Lg, Look.Sm),
                 Background = Look.Brush(Look.Accent.WithAlpha(Look.IsDark ? 0.22 : 0.10)),
-                Child = Ui.Row(Look.Md, Ui.Text($"InnerVoice found {p.Lines.Count:N0} lines. Tag Speakers to find who says each one.", 13),
-                    Ui.Button("Tag Speakers", Workspace.RequestTag, primary: true)),
+                Child = Ui.Row(Look.Md, message, Ui.Button("Tag Speakers", Workspace.RequestTag, primary: true)),
             };
+            banner.Child = Controls.CloudTextWarning.For(this) is { } warning ? Ui.Column(0, warning, found) : found;
             banner.IsVisible = true;
         }
         else banner.IsVisible = false;

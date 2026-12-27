@@ -134,8 +134,15 @@ struct ProjectTypeSheet: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             VStack(alignment: .leading, spacing: Space.sm) {
-                ForEach(EngineSwitches.shared.enabled) { e in
-                    engineRow(e)
+                ForEach(AIPlace.allCases) { place in
+                    let engines = EngineSwitches.shared.enabled.filter(place.holds)
+                    if !engines.isEmpty {
+                        Label(place.title, systemImage: place.symbol)
+                            .font(.headline)
+                            .foregroundStyle(place.tint)
+                            .padding(.top, place == .cloud ? Space.sm : 0)
+                        ForEach(engines) { engineRow($0) }
+                    }
                 }
             }
             if [.pocket, .qwen, .chatterbox, .orpheus].contains(where: { !EngineSwitches.shared.usable($0) }) {
